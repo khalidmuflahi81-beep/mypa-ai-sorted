@@ -15,7 +15,7 @@ if (!isWeb) {
   Audio = require('expo-av').Audio;
 }
 
-const BACKEND_URL = "https://mypa-ai-backend--khalidmuflahi81.replit.app/voice"; // ← CHANGE THIS
+const BACKEND_URL = "https://a1af8981-c51b-4c9e-bdf1-b47d26a88735-00-1jffla5qlomgh.picard.replit.dev:3000/voice";
 
 const VOICES = ["nova", "shimmer", "echo", "onyx", "fable", "alloy", "ash", "sage", "coral"];
 const LANG_MODES = [

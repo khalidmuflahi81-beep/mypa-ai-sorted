@@ -17,6 +17,10 @@ author = "agent"
 task = "workflow.run"
 args = "Expo Web"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "Backend API"
+
 [[workflows.workflow]]
 name = "Expo Web"
 author = "agent"
@@ -28,6 +32,22 @@ outputType = "webview"
 task = "shell.exec"
 args = "npx expo start --web --port 5000 --host lan"
 waitForPort = 5000
+
+[[workflows.workflow]]
+name = "Backend API"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "node server/index.js"
+waitForPort = 3000
+
+[workflows.workflow.metadata]
+outputType = "console"
+
+[[ports]]
+localPort = 3000
+externalPort = 3000
 
 [[ports]]
 localPort = 5000
