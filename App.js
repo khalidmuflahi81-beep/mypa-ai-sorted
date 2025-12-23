@@ -1,12 +1,19 @@
 console.log("✅ APP.JS UPDATED ON MAC");
 
 import React, { useEffect, useRef, useState } from "react";
-import { View, Text, Pressable, StyleSheet, ScrollView, Animated, Easing, useWindowDimensions, Image, ActivityIndicator, PanResponder } from "react-native";
+import { View, Text, Pressable, StyleSheet, ScrollView, Animated, Easing, useWindowDimensions, Image, ActivityIndicator, PanResponder, Platform } from "react-native";
 import { NavigationContainer, useNavigation } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import SkiaBackground from "./SkiaBackground";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+
+const isWeb = Platform.OS === 'web';
+
+let Audio;
+if (!isWeb) {
+  Audio = require('expo-av').Audio;
+}
 
 const BACKEND_URL = "https://mypa-ai-backend--khalidmuflahi81.replit.app/voice"; // ← CHANGE THIS
 
@@ -186,21 +193,39 @@ function Home({ settings }) {
     })
   ).current;
 
-  const start = async () => {
-    await Audio.requestPermissionsAsync();
-    await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
-    rec.current = new Audio.Recording();
-    await rec.current.prepareToRecordAsync(Audio.RecordingOptionsPresets.LOW_QUALITY);
-    await rec.current.startAsync();
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
 
-    // Schedule auto-stop timers
+  const start = async () => {
+    if (isWeb) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaRecorderRef.current = new MediaRecorder(stream);
+        audioChunksRef.current = [];
+        
+        mediaRecorderRef.current.ondataavailable = (event) => {
+          audioChunksRef.current.push(event.data);
+        };
+        
+        mediaRecorderRef.current.start();
+      } catch (err) {
+        console.error("Failed to start recording:", err);
+        setStatus("Mic access denied");
+        return;
+      }
+    } else {
+      await Audio.requestPermissionsAsync();
+      await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
+      rec.current = new Audio.Recording();
+      await rec.current.prepareToRecordAsync(Audio.RecordingOptionsPresets.LOW_QUALITY);
+      await rec.current.startAsync();
+    }
+
     clearTimers();
     silenceTimerRef.current = setTimeout(() => {
-      // Auto-stop after silence window
       stop();
     }, SILENCE_WINDOW_SEC * 1000);
     hardCapTimerRef.current = setTimeout(() => {
-      // Force stop after hard cap
       stop();
     }, HARD_CAP_SEC * 1000);
 
@@ -211,25 +236,60 @@ function Home({ settings }) {
   const stop = async () => {
     setStatus("Processing…");
     clearTimers();
-    await rec.current.stopAndUnloadAsync();
     setIsRecording(false);
-    const uri = rec.current.getURI();
 
-    const startResp = await sendAudio(uri, settings);
-    const result = await pollJob(startResp.jobId);
-    if (result.transcript) setTranscript(result.transcript);
-    setReply(result.reply);
-    setStatus("Speaking…");
+    let audioBlob;
+    
+    if (isWeb) {
+      await new Promise((resolve) => {
+        mediaRecorderRef.current.onstop = resolve;
+        mediaRecorderRef.current.stop();
+      });
+      
+      audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+      
+      mediaRecorderRef.current.stream.getTracks().forEach(track => track.stop());
+      
+      const form = new FormData();
+      form.append("audio", audioBlob, "voice.webm");
+      form.append("voice", settings.voice);
+      form.append("langMode", settings.langMode);
+      
+      try {
+        const res = await fetch(BACKEND_URL, { method: "POST", body: form });
+        const startResp = await res.json();
+        const result = await pollJob(startResp.jobId);
+        if (result.transcript) setTranscript(result.transcript);
+        setReply(result.reply);
+        setStatus("Speaking…");
+        
+        const audio = new window.Audio(result.audioUrl);
+        audio.play();
+        audio.onended = () => setStatus("Done");
+      } catch (err) {
+        console.error("Error processing audio:", err);
+        setStatus("Error");
+      }
+    } else {
+      await rec.current.stopAndUnloadAsync();
+      const uri = rec.current.getURI();
 
-    await Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
+      const startResp = await sendAudio(uri, settings);
+      const result = await pollJob(startResp.jobId);
+      if (result.transcript) setTranscript(result.transcript);
+      setReply(result.reply);
+      setStatus("Speaking…");
 
-    const { sound: s } = await Audio.Sound.createAsync(
-      { uri: result.audioUrl },
-      { shouldPlay: true }
-    );
-    sound.current = s;
+      await Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
 
-    setStatus("Done");
+      const { sound: s } = await Audio.Sound.createAsync(
+        { uri: result.audioUrl },
+        { shouldPlay: true }
+      );
+      sound.current = s;
+
+      setStatus("Done");
+    }
   };
 
   useEffect(() => {
