@@ -265,8 +265,12 @@ function Home({ settings }) {
         setStatus("Speaking…");
         
         let audioSrc = result.audioUrl;
-        if (audioSrc && audioSrc.startsWith('/')) {
-          audioSrc = `${BACKEND_BASE}${audioSrc}`;
+        if (audioSrc) {
+          if (audioSrc.startsWith('/')) {
+            audioSrc = `${BACKEND_BASE}${audioSrc}`;
+          } else if (audioSrc.includes('/audio/') && !audioSrc.includes(':3000')) {
+            audioSrc = audioSrc.replace('.picard.replit.dev/', '.picard.replit.dev:3000/');
+          }
         }
         console.log("Playing audio from:", audioSrc);
         const audio = new window.Audio(audioSrc);
