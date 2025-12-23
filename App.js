@@ -15,7 +15,8 @@ if (!isWeb) {
   Audio = require('expo-av').Audio;
 }
 
-const BACKEND_URL = "https://a1af8981-c51b-4c9e-bdf1-b47d26a88735-00-1jffla5qlomgh.picard.replit.dev:3000/voice";
+const BACKEND_BASE = "https://a1af8981-c51b-4c9e-bdf1-b47d26a88735-00-1jffla5qlomgh.picard.replit.dev:3000";
+const BACKEND_URL = `${BACKEND_BASE}/voice`;
 
 const VOICES = ["nova", "shimmer", "echo", "onyx", "fable", "alloy", "ash", "sage", "coral"];
 const LANG_MODES = [
@@ -263,8 +264,20 @@ function Home({ settings }) {
         setReply(result.reply);
         setStatus("Speaking…");
         
-        const audio = new window.Audio(result.audioUrl);
-        audio.play();
+        let audioSrc = result.audioUrl;
+        if (audioSrc && audioSrc.startsWith('/')) {
+          audioSrc = `${BACKEND_BASE}${audioSrc}`;
+        }
+        console.log("Playing audio from:", audioSrc);
+        const audio = new window.Audio(audioSrc);
+        audio.onerror = (e) => {
+          console.error("Audio playback error:", e);
+          setStatus("Audio error");
+        };
+        audio.play().catch(err => {
+          console.error("Audio play failed:", err);
+          setStatus("Play failed");
+        });
         audio.onended = () => setStatus("Done");
       } catch (err) {
         console.error("Error processing audio:", err);
