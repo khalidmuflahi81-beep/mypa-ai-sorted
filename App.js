@@ -117,11 +117,14 @@ function Home({ settings }) {
   const [isRecording, setIsRecording] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [conversation, setConversation] = useState([]);
+  const [continuousMode, setContinuousMode] = useState(false);
   const micOpacity = useRef(new Animated.Value(1)).current;
+  const micTranslateY = useRef(new Animated.Value(0)).current;
+  const conversationScrollRef = useRef(null);
 
   // Silence detection configuration (seconds)
-  const SILENCE_WINDOW_SEC = 4;     // auto-stop after this window (changed from 6 to 4)
-  const HARD_CAP_SEC = 20;          // force stop after this cap
+  const SILENCE_WINDOW_SEC = 4;
+  const HARD_CAP_SEC = 20;
 
   // Timer refs
   const silenceTimerRef = useRef(null);
@@ -132,17 +135,26 @@ function Home({ settings }) {
     if (hardCapTimerRef.current) { clearTimeout(hardCapTimerRef.current); hardCapTimerRef.current = null; }
   };
 
-  const isIdle = !isRecording && status === "Hold mic to speak";
+  const isIdle = !isRecording && status === "Hold mic to speak" && !continuousMode;
   const isProcessing = status === "Processing…";
   const isSpeaking = status === "Speaking…";
+  const hasConversation = conversation.length > 0 || continuousMode;
 
   useEffect(() => {
-    Animated.timing(micOpacity, {
-      toValue: isSpeaking ? 0.3 : 1,
-      duration: 300,
-      useNativeDriver: !isWeb,
-    }).start();
-  }, [isSpeaking]);
+    Animated.parallel([
+      Animated.timing(micOpacity, {
+        toValue: isSpeaking ? 0.4 : 1,
+        duration: 300,
+        useNativeDriver: !isWeb,
+      }),
+      Animated.timing(micTranslateY, {
+        toValue: hasConversation ? 80 : 0,
+        duration: 400,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: !isWeb,
+      }),
+    ]).start();
+  }, [isSpeaking, hasConversation]);
 
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -240,8 +252,24 @@ function Home({ settings }) {
       stop();
     }, HARD_CAP_SEC * 1000);
 
+    setContinuousMode(true);
     setIsRecording(true);
     setStatus("Recording…");
+  };
+
+  const endConversation = () => {
+    setContinuousMode(false);
+    setStatus("Hold mic to speak");
+    clearTimers();
+    if (isRecording) {
+      if (isWeb && mediaRecorderRef.current) {
+        try {
+          mediaRecorderRef.current.stop();
+          mediaRecorderRef.current.stream.getTracks().forEach(track => track.stop());
+        } catch (e) {}
+      }
+      setIsRecording(false);
+    }
   };
 
   const stop = async () => {
@@ -298,7 +326,13 @@ function Home({ settings }) {
           console.error("Audio play failed:", err);
           setStatus("Play failed");
         });
-        audio.onended = () => setStatus("Done");
+        audio.onended = () => {
+          if (continuousMode) {
+            setTimeout(() => start(), 500);
+          } else {
+            setStatus("Done");
+          }
+        };
       } catch (err) {
         console.error("Error processing audio:", err);
         setStatus("Error");
@@ -326,8 +360,16 @@ function Home({ settings }) {
         { shouldPlay: true }
       );
       sound.current = s;
-
-      setStatus("Done");
+      
+      s.setOnPlaybackStatusUpdate((status) => {
+        if (status.didJustFinish) {
+          if (continuousMode) {
+            setTimeout(() => start(), 500);
+          } else {
+            setStatus("Done");
+          }
+        }
+      });
     }
   };
 
@@ -376,12 +418,20 @@ function Home({ settings }) {
 
       <SafeAreaView edges={["top"]} />
 
-      <Animated.View style={[styles.heroArea, { opacity: micOpacity }]}>
+      <Animated.View style={[
+        styles.heroArea, 
+        { 
+          opacity: micOpacity,
+          transform: [{ translateY: micTranslateY }]
+        }
+      ]}>
         <Waveform active={isRecording || isSpeaking} />
         <View style={[styles.micOuter, (isRecording || isSpeaking) && styles.micOuterActive]}>
           <Pressable
             onPress={() => {
-              if (isRecording) {
+              if (continuousMode) {
+                endConversation();
+              } else if (isRecording) {
                 stop();
               } else if (!isProcessing) {
                 start();
@@ -395,7 +445,11 @@ function Home({ settings }) {
               (isRecording || isSpeaking) && styles.micLargeRecording,
             ]}
           >
-            <Text style={styles.micTextLarge}>🎤</Text>
+            {continuousMode ? (
+              <Text style={styles.micTextLarge}>✕</Text>
+            ) : (
+              <Text style={styles.micTextLarge}>🎤</Text>
+            )}
             {isProcessing && (
               <View style={styles.micOverlay}>
                 <ActivityIndicator size="large" color="#EAFBFF" />
@@ -403,11 +457,10 @@ function Home({ settings }) {
             )}
           </Pressable>
         </View>
-        {!isIdle && <Text style={styles.statusText}>{status}</Text>}
+        {continuousMode && <Text style={styles.statusText}>{status} - Tap to end</Text>}
+        {!continuousMode && !isIdle && <Text style={styles.statusText}>{status}</Text>}
         {isIdle && <Text style={styles.hint}>Tap the mic to speak</Text>}
       </Animated.View>
-
-      {/* Removed the foreground reply text line as instructed */}
     </View>
   );
 }
@@ -605,11 +658,12 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 20,
     right: 20,
-    maxHeight: 200,
+    maxHeight: 280,
     zIndex: 10,
   },
   conversationContent: {
     paddingVertical: 10,
+    paddingBottom: 20,
     gap: 12,
   },
   messageBubble: {
@@ -679,11 +733,12 @@ const styles = StyleSheet.create({
   },
 
   heroArea: {
-    flexGrow: 1,
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
     gap: 20,
     paddingVertical: 32,
+    marginTop: 60,
   },
   
   micOuter: {
