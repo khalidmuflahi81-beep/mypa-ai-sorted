@@ -126,8 +126,8 @@ function Home({ settings }) {
   const [showHistory, setShowHistory] = useState(false);
 
   // Silence detection configuration (seconds)
-  const SILENCE_WINDOW_SEC = 4;
-  const HARD_CAP_SEC = 20;
+  const SILENCE_WINDOW_SEC = 8;
+  const HARD_CAP_SEC = 45;
 
   // Timer refs
   const silenceTimerRef = useRef(null);
