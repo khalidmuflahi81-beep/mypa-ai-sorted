@@ -116,6 +116,8 @@ function Home({ settings }) {
   const [transcript, setTranscript] = useState("");
   const [isRecording, setIsRecording] = useState(false);
   const [pressed, setPressed] = useState(false);
+  const [conversation, setConversation] = useState([]);
+  const micOpacity = useRef(new Animated.Value(1)).current;
 
   // Silence detection configuration (seconds)
   const SILENCE_WINDOW_SEC = 4;     // auto-stop after this window (changed from 6 to 4)
@@ -133,6 +135,14 @@ function Home({ settings }) {
   const isIdle = !isRecording && status === "Hold mic to speak";
   const isProcessing = status === "Processing…";
   const isSpeaking = status === "Speaking…";
+
+  useEffect(() => {
+    Animated.timing(micOpacity, {
+      toValue: isSpeaking ? 0.3 : 1,
+      duration: 300,
+      useNativeDriver: !isWeb,
+    }).start();
+  }, [isSpeaking]);
 
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -260,8 +270,14 @@ function Home({ settings }) {
         const res = await fetch(BACKEND_URL, { method: "POST", body: form });
         const startResp = await res.json();
         const result = await pollJob(startResp.jobId);
-        if (result.transcript) setTranscript(result.transcript);
+        if (result.transcript) {
+          setTranscript(result.transcript);
+          setConversation(prev => [...prev, { role: 'user', text: result.transcript }]);
+        }
         setReply(result.reply);
+        if (result.reply) {
+          setConversation(prev => [...prev, { role: 'assistant', text: result.reply }]);
+        }
         setStatus("Speaking…");
         
         let audioSrc = result.audioUrl;
@@ -293,8 +309,14 @@ function Home({ settings }) {
 
       const startResp = await sendAudio(uri, settings);
       const result = await pollJob(startResp.jobId);
-      if (result.transcript) setTranscript(result.transcript);
+      if (result.transcript) {
+        setTranscript(result.transcript);
+        setConversation(prev => [...prev, { role: 'user', text: result.transcript }]);
+      }
       setReply(result.reply);
+      if (result.reply) {
+        setConversation(prev => [...prev, { role: 'assistant', text: result.reply }]);
+      }
       setStatus("Speaking…");
 
       await Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
@@ -326,20 +348,35 @@ function Home({ settings }) {
           logoHeight={60}
           logoTop={insets.top + 8}
         />
-        {(transcript || reply) ? (
-          <Text
-            numberOfLines={10}
-            ellipsizeMode="tail"
-            style={[styles.bgTranscript, { top: insets.top + 140 }]}
+        {conversation.length > 0 && (
+          <ScrollView 
+            style={[styles.conversationContainer, { top: insets.top + 100 }]}
+            contentContainerStyle={styles.conversationContent}
+            showsVerticalScrollIndicator={false}
           >
-            {transcript || reply}
-          </Text>
-        ) : null}
+            {conversation.slice(-6).map((msg, idx) => (
+              <View 
+                key={idx} 
+                style={[
+                  styles.messageBubble,
+                  msg.role === 'user' ? styles.userBubble : styles.assistantBubble
+                ]}
+              >
+                <Text style={[
+                  styles.messageText,
+                  msg.role === 'user' ? styles.userText : styles.assistantText
+                ]}>
+                  {msg.text}
+                </Text>
+              </View>
+            ))}
+          </ScrollView>
+        )}
       </View>
 
       <SafeAreaView edges={["top"]} />
 
-      <View style={styles.heroArea}>
+      <Animated.View style={[styles.heroArea, { opacity: micOpacity }]}>
         <Waveform active={isRecording || isSpeaking} />
         <View style={[styles.micOuter, (isRecording || isSpeaking) && styles.micOuterActive]}>
           <Pressable
@@ -368,7 +405,7 @@ function Home({ settings }) {
         </View>
         {!isIdle && <Text style={styles.statusText}>{status}</Text>}
         {isIdle && <Text style={styles.hint}>Tap the mic to speak</Text>}
-      </View>
+      </Animated.View>
 
       {/* Removed the foreground reply text line as instructed */}
     </View>
@@ -562,6 +599,52 @@ const styles = StyleSheet.create({
     fontWeight: "400",
     letterSpacing: 0.3,
     textAlign: "center",
+  },
+
+  conversationContainer: {
+    position: "absolute",
+    left: 20,
+    right: 20,
+    maxHeight: 200,
+    zIndex: 10,
+  },
+  conversationContent: {
+    paddingVertical: 10,
+    gap: 12,
+  },
+  messageBubble: {
+    maxWidth: "85%",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 20,
+  },
+  userBubble: {
+    alignSelf: "flex-end",
+    backgroundColor: "rgba(0, 212, 255, 0.25)",
+    borderBottomRightRadius: 6,
+    ...(Platform.OS === 'web' ? {
+      backdropFilter: 'blur(10px)',
+    } : {}),
+  },
+  assistantBubble: {
+    alignSelf: "flex-start",
+    backgroundColor: "rgba(255, 255, 255, 0.1)",
+    borderBottomLeftRadius: 6,
+    ...(Platform.OS === 'web' ? {
+      backdropFilter: 'blur(10px)',
+    } : {}),
+  },
+  messageText: {
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  userText: {
+    color: "#00d4ff",
+    textAlign: "right",
+  },
+  assistantText: {
+    color: "#ffffff",
+    textAlign: "left",
   },
 
   waveContainer: { 
