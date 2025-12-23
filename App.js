@@ -11,6 +11,15 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const isWeb = Platform.OS === 'web';
 
+if (isWeb && typeof document !== 'undefined') {
+  const link = document.createElement('link');
+  link.href = 'https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700&family=Rajdhani:wght@300;400;500;600;700&display=swap';
+  link.rel = 'stylesheet';
+  if (!document.querySelector('link[href*="Orbitron"]')) {
+    document.head.appendChild(link);
+  }
+}
+
 let Audio;
 if (!isWeb) {
   Audio = require('expo-av').Audio;
@@ -466,12 +475,15 @@ function Home({ settings }) {
           height={height}
           isRecording={isRecording}
           isProcessing={isProcessing}
-          logoSource={require("./assets/mypa logo 2.png")}
-          logoWidth={400}
-          logoHeight={400}
-          logoTop={insets.top + 0}
-          
         />
+        
+        <View style={[styles.brandingContainer, { top: insets.top + 20 }]}>
+          <View style={styles.logoTextContainer}>
+            <Text style={styles.logoText}>mypa</Text>
+            <Text style={styles.logoTextAi}> ai</Text>
+          </View>
+          <Text style={styles.sloganText}>your life on co-pilot</Text>
+        </View>
         {conversation.length > 0 && (
           <ScrollView 
             ref={conversationScrollRef}
@@ -753,6 +765,42 @@ const styles = StyleSheet.create({
     backgroundColor: "#0a0e12" 
   },
   bg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#0a0e12" },
+
+  brandingContainer: {
+    position: "absolute",
+    left: 24,
+    zIndex: 50,
+  },
+  logoTextContainer: {
+    flexDirection: "row",
+    alignItems: "baseline",
+  },
+  logoText: {
+    fontSize: 32,
+    fontWeight: "300",
+    color: "#ffffff",
+    letterSpacing: 2,
+    fontFamily: Platform.OS === 'web' ? "'Orbitron', 'Rajdhani', 'Exo 2', sans-serif" : undefined,
+  },
+  logoTextAi: {
+    fontSize: 32,
+    fontWeight: "600",
+    color: "#00d4ff",
+    letterSpacing: 2,
+    fontFamily: Platform.OS === 'web' ? "'Orbitron', 'Rajdhani', 'Exo 2', sans-serif" : undefined,
+    ...(Platform.OS === 'web' ? {
+      textShadow: "0 0 20px rgba(0, 212, 255, 0.6), 0 0 40px rgba(0, 212, 255, 0.3)",
+    } : {}),
+  },
+  sloganText: {
+    fontSize: 12,
+    fontWeight: "400",
+    color: "rgba(255, 255, 255, 0.6)",
+    letterSpacing: 3,
+    marginTop: 4,
+    textTransform: "uppercase",
+    fontFamily: Platform.OS === 'web' ? "'Rajdhani', 'Exo 2', sans-serif" : undefined,
+  },
 
   bgTranscript: {
     position: "absolute",
