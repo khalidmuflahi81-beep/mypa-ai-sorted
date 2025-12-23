@@ -118,9 +118,12 @@ function Home({ settings }) {
   const [pressed, setPressed] = useState(false);
   const [conversation, setConversation] = useState([]);
   const [continuousMode, setContinuousMode] = useState(false);
+  const continuousModeRef = useRef(false);
   const micOpacity = useRef(new Animated.Value(1)).current;
   const micTranslateY = useRef(new Animated.Value(0)).current;
   const conversationScrollRef = useRef(null);
+  const [chatHistory, setChatHistory] = useState([]);
+  const [showHistory, setShowHistory] = useState(false);
 
   // Silence detection configuration (seconds)
   const SILENCE_WINDOW_SEC = 4;
@@ -253,12 +256,20 @@ function Home({ settings }) {
     }, HARD_CAP_SEC * 1000);
 
     setContinuousMode(true);
+    continuousModeRef.current = true;
     setIsRecording(true);
     setStatus("Recording…");
+    
+    Animated.timing(micTranslateY, {
+      toValue: 80,
+      duration: 300,
+      useNativeDriver: !isWeb,
+    }).start();
   };
 
   const endConversation = () => {
     setContinuousMode(false);
+    continuousModeRef.current = false;
     setStatus("Hold mic to speak");
     clearTimers();
     if (isRecording) {
@@ -269,6 +280,22 @@ function Home({ settings }) {
         } catch (e) {}
       }
       setIsRecording(false);
+    }
+    
+    Animated.timing(micTranslateY, {
+      toValue: 0,
+      duration: 300,
+      useNativeDriver: !isWeb,
+    }).start();
+    
+    if (conversation.length > 0) {
+      const newChat = {
+        id: Date.now(),
+        date: new Date().toLocaleString(),
+        messages: [...conversation]
+      };
+      setChatHistory(prev => [newChat, ...prev].slice(0, 20));
+      setConversation([]);
     }
   };
 
@@ -327,7 +354,7 @@ function Home({ settings }) {
           setStatus("Play failed");
         });
         audio.onended = () => {
-          if (continuousMode) {
+          if (continuousModeRef.current) {
             setTimeout(() => start(), 500);
           } else {
             setStatus("Done");
@@ -363,7 +390,7 @@ function Home({ settings }) {
       
       s.setOnPlaybackStatusUpdate((status) => {
         if (status.didJustFinish) {
-          if (continuousMode) {
+          if (continuousModeRef.current) {
             setTimeout(() => start(), 500);
           } else {
             setStatus("Done");
@@ -376,6 +403,14 @@ function Home({ settings }) {
   useEffect(() => {
     return () => clearTimers();
   }, []);
+
+  useEffect(() => {
+    if (conversationScrollRef.current && conversation.length > 0) {
+      setTimeout(() => {
+        conversationScrollRef.current?.scrollToEnd({ animated: true });
+      }, 100);
+    }
+  }, [conversation]);
 
   return (
     <View style={styles.container} {...panResponder.panHandlers}>
@@ -392,11 +427,12 @@ function Home({ settings }) {
         />
         {conversation.length > 0 && (
           <ScrollView 
+            ref={conversationScrollRef}
             style={[styles.conversationContainer, { top: insets.top + 100 }]}
             contentContainerStyle={styles.conversationContent}
             showsVerticalScrollIndicator={false}
           >
-            {conversation.slice(-6).map((msg, idx) => (
+            {conversation.map((msg, idx) => (
               <View 
                 key={idx} 
                 style={[
@@ -413,6 +449,40 @@ function Home({ settings }) {
               </View>
             ))}
           </ScrollView>
+        )}
+        
+        <Pressable 
+          style={[styles.historyButton, { top: insets.top + 12 }]}
+          onPress={() => setShowHistory(!showHistory)}
+        >
+          <Text style={styles.historyIcon}>📋</Text>
+        </Pressable>
+        
+        {showHistory && (
+          <View style={[styles.historyPanel, { top: insets.top + 60 }]}>
+            <Text style={styles.historyTitle}>Chat History</Text>
+            <ScrollView style={styles.historyScroll} showsVerticalScrollIndicator={false}>
+              {chatHistory.length === 0 ? (
+                <Text style={styles.historyEmpty}>No previous chats yet</Text>
+              ) : (
+                chatHistory.map((chat) => (
+                  <Pressable 
+                    key={chat.id} 
+                    style={styles.historyItem}
+                    onPress={() => {
+                      setConversation(chat.messages);
+                      setShowHistory(false);
+                    }}
+                  >
+                    <Text style={styles.historyDate}>{chat.date}</Text>
+                    <Text style={styles.historyPreview} numberOfLines={2}>
+                      {chat.messages[0]?.text || "Empty chat"}
+                    </Text>
+                  </Pressable>
+                ))
+              )}
+            </ScrollView>
+          </View>
         )}
       </View>
 
@@ -699,6 +769,69 @@ const styles = StyleSheet.create({
   assistantText: {
     color: "#ffffff",
     textAlign: "left",
+  },
+  
+  historyButton: {
+    position: "absolute",
+    right: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(0, 212, 255, 0.2)",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 100,
+    ...(Platform.OS === 'web' ? {
+      backdropFilter: 'blur(10px)',
+    } : {}),
+  },
+  historyIcon: {
+    fontSize: 22,
+  },
+  historyPanel: {
+    position: "absolute",
+    right: 16,
+    width: 280,
+    maxHeight: 350,
+    backgroundColor: "rgba(10, 30, 40, 0.95)",
+    borderRadius: 16,
+    padding: 16,
+    zIndex: 99,
+    ...(Platform.OS === 'web' ? {
+      backdropFilter: 'blur(20px)',
+    } : {}),
+    borderWidth: 1,
+    borderColor: "rgba(0, 212, 255, 0.3)",
+  },
+  historyTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#00d4ff",
+    marginBottom: 12,
+  },
+  historyScroll: {
+    maxHeight: 280,
+  },
+  historyEmpty: {
+    color: "rgba(255, 255, 255, 0.5)",
+    fontSize: 14,
+    textAlign: "center",
+    paddingVertical: 20,
+  },
+  historyItem: {
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(255, 255, 255, 0.1)",
+  },
+  historyDate: {
+    fontSize: 12,
+    color: "rgba(0, 212, 255, 0.7)",
+    marginBottom: 4,
+  },
+  historyPreview: {
+    fontSize: 14,
+    color: "rgba(255, 255, 255, 0.8)",
+    lineHeight: 20,
   },
 
   waveContainer: { 
