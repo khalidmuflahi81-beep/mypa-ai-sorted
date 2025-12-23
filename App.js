@@ -5,6 +5,7 @@ import { View, Text, Pressable, StyleSheet, ScrollView, Animated, Easing, useWin
 import { NavigationContainer, useNavigation } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import SkiaBackground from "./SkiaBackground";
+import SiriOrbital from "./SiriOrbital";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -124,6 +125,10 @@ function Home({ settings }) {
   const conversationScrollRef = useRef(null);
   const [chatHistory, setChatHistory] = useState([]);
   const [showHistory, setShowHistory] = useState(false);
+  const [volume, setVolume] = useState(0);
+  const audioContextRef = useRef(null);
+  const analyserRef = useRef(null);
+  const volumeIntervalRef = useRef(null);
 
   // Silence detection configuration (seconds)
   const SILENCE_WINDOW_SEC = 8;
@@ -222,6 +227,44 @@ function Home({ settings }) {
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
 
+  const startVolumeMetering = (stream) => {
+    if (!isWeb) return;
+    try {
+      audioContextRef.current = new (window.AudioContext || window.webkitAudioContext)();
+      analyserRef.current = audioContextRef.current.createAnalyser();
+      analyserRef.current.fftSize = 256;
+      const source = audioContextRef.current.createMediaStreamSource(stream);
+      source.connect(analyserRef.current);
+      
+      const dataArray = new Uint8Array(analyserRef.current.frequencyBinCount);
+      
+      volumeIntervalRef.current = setInterval(() => {
+        if (analyserRef.current) {
+          analyserRef.current.getByteFrequencyData(dataArray);
+          const sum = dataArray.reduce((a, b) => a + b, 0);
+          const avg = sum / dataArray.length;
+          const normalized = Math.min(1, avg / 128);
+          setVolume(normalized);
+        }
+      }, 50);
+    } catch (e) {
+      console.log("Volume metering error:", e);
+    }
+  };
+
+  const stopVolumeMetering = () => {
+    if (volumeIntervalRef.current) {
+      clearInterval(volumeIntervalRef.current);
+      volumeIntervalRef.current = null;
+    }
+    if (audioContextRef.current) {
+      audioContextRef.current.close().catch(() => {});
+      audioContextRef.current = null;
+    }
+    analyserRef.current = null;
+    setVolume(0);
+  };
+
   const start = async () => {
     if (isWeb) {
       try {
@@ -234,6 +277,7 @@ function Home({ settings }) {
         };
         
         mediaRecorderRef.current.start();
+        startVolumeMetering(stream);
       } catch (err) {
         console.error("Failed to start recording:", err);
         setStatus("Mic access denied");
@@ -272,6 +316,7 @@ function Home({ settings }) {
     continuousModeRef.current = false;
     setStatus("Hold mic to speak");
     clearTimers();
+    stopVolumeMetering();
     if (isRecording) {
       if (isWeb && mediaRecorderRef.current) {
         try {
@@ -302,6 +347,7 @@ function Home({ settings }) {
   const stop = async () => {
     setStatus("Processing…");
     clearTimers();
+    stopVolumeMetering();
     setIsRecording(false);
 
     let audioBlob;
@@ -420,10 +466,11 @@ function Home({ settings }) {
           height={height}
           isRecording={isRecording}
           isProcessing={isProcessing}
-          logoSource={require("./assets/mypa logo.png")}
-          logoWidth={260}
-          logoHeight={60}
-          logoTop={insets.top + 8}
+          logoSource={require("./assets/mypa logo 2.png")}
+          logoWidth={400}
+          logoHeight={400}
+          logoTop={insets.top + 0}
+          
         />
         {conversation.length > 0 && (
           <ScrollView 
@@ -495,41 +542,37 @@ function Home({ settings }) {
           transform: [{ translateY: micTranslateY }]
         }
       ]}>
-        <Waveform active={isRecording || isSpeaking} />
-        <View style={[styles.micOuter, (isRecording || isSpeaking) && styles.micOuterActive]}>
-          <Pressable
-            onPress={() => {
-              if (continuousMode) {
-                endConversation();
-              } else if (isRecording) {
-                stop();
-              } else if (!isProcessing) {
-                start();
-              }
-            }}
-            onPressIn={() => setPressed(true)}
-            onPressOut={() => setPressed(false)}
-            style={[
-              styles.micLarge,
-              pressed && styles.micLargePressed,
-              (isRecording || isSpeaking) && styles.micLargeRecording,
-            ]}
-          >
-            {continuousMode ? (
-              <Text style={styles.micTextLarge}>✕</Text>
-            ) : (
-              <Text style={styles.micTextLarge}>🎤</Text>
-            )}
-            {isProcessing && (
-              <View style={styles.micOverlay}>
-                <ActivityIndicator size="large" color="#EAFBFF" />
-              </View>
-            )}
-          </Pressable>
-        </View>
+        <Pressable
+          onPress={() => {
+            if (continuousMode) {
+              endConversation();
+            } else if (isRecording) {
+              stop();
+            } else if (!isProcessing) {
+              start();
+            }
+          }}
+          style={styles.orbitalContainer}
+        >
+          <SiriOrbital 
+            active={isRecording || isSpeaking || isProcessing} 
+            volume={volume}
+            size={220}
+          />
+          {isProcessing && (
+            <View style={styles.orbitalOverlay}>
+              <ActivityIndicator size="large" color="#EAFBFF" />
+            </View>
+          )}
+          {continuousMode && !isProcessing && (
+            <View style={styles.orbitalOverlay}>
+              <Text style={styles.endIcon}>✕</Text>
+            </View>
+          )}
+        </Pressable>
         {continuousMode && <Text style={styles.statusText}>{status} - Tap to end</Text>}
         {!continuousMode && !isIdle && <Text style={styles.statusText}>{status}</Text>}
-        {isIdle && <Text style={styles.hint}>Tap the mic to speak</Text>}
+        {isIdle && <Text style={styles.hint}>Tap to speak</Text>}
       </Animated.View>
     </View>
   );
@@ -832,6 +875,23 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "rgba(255, 255, 255, 0.8)",
     lineHeight: 20,
+  },
+
+  orbitalContainer: {
+    alignItems: "center",
+    justifyContent: "center",
+    width: 220,
+    height: 220,
+  },
+  orbitalOverlay: {
+    position: "absolute",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  endIcon: {
+    fontSize: 48,
+    color: "rgba(255, 255, 255, 0.9)",
+    fontWeight: "300",
   },
 
   waveContainer: { 
