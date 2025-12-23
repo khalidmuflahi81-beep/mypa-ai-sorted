@@ -11,6 +11,7 @@ A React Native/Expo voice assistant application that allows users to interact wi
 - `metro.config.js` - Metro bundler configuration
 - `app.json` - Expo configuration
 - `assets/` - Images and icons
+- `server/index.js` - Express.js backend with OpenAI integration
 
 ## Technology Stack
 - **Framework**: React Native with Expo SDK 54
@@ -18,16 +19,20 @@ A React Native/Expo voice assistant application that allows users to interact wi
 - **Graphics**: Shopify React Native Skia (native) / CSS (web)
 - **Storage**: AsyncStorage for settings persistence
 - **Audio**: Web Audio API (web) / expo-av (native)
+- **Backend**: Express.js with OpenAI (Whisper, GPT-4o-mini, TTS-1-HD)
 
 ## Running the App
-The app runs on port 5000 in web mode:
-```bash
-npx expo start --web --port 5000 --host lan
-```
+Two workflows run simultaneously:
+1. **Expo Web** (port 5000): `npx expo start --web --port 5000 --host lan`
+2. **Backend API** (port 3000): `node server/index.js`
 
 ## Backend Integration
-The app connects to an external backend at:
-`https://mypa-ai-backend--khalidmuflahi81.replit.app/voice`
+The backend is now integrated locally and runs on port 3000. It provides:
+- `/voice` - POST endpoint for audio transcription and AI response
+- `/job/:id` - GET endpoint to poll job status
+- `/audio` - Static file serving for generated audio responses
+
+**Required Secret**: `OPENAI_API_KEY` - Used for Whisper transcription, GPT-4o-mini chat, and TTS-1-HD speech synthesis.
 
 ## Features
 - Voice recording with tap-to-speak interface
@@ -56,6 +61,8 @@ The app has been adapted for web with:
 - Web-specific styles (boxShadow, backdropFilter, transitions)
 
 ## Recent Changes
+- Merged backend Express server into project (server/index.js)
+- Backend runs on port 3000 with OpenAI integration
 - Added web audio support using MediaRecorder API
 - Improved UI with glassmorphism effects
 - Enhanced tab bar with floating pill design
