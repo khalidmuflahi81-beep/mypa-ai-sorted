@@ -468,8 +468,8 @@ function Home({ settings }) {
           isProcessing={isProcessing}
           logoSource={require("./assets/mypa logo 2.png")}
           logoWidth={400}
-          logoHeight={400}
-          logoTop={insets.top + 0}
+          logoHeight={200}
+          logoTop={insets.top,left 10}
           
         />
         {conversation.length > 0 && (
