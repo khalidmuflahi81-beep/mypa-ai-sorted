@@ -74,8 +74,8 @@ function Waveform({ active }) {
     const loops = anims.map((a, i) => {
       const loop = Animated.loop(
         Animated.sequence([
-          Animated.timing(a, { toValue: 1, duration: 400 + i * 20, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-          Animated.timing(a, { toValue: 0, duration: 400 + i * 20, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+          Animated.timing(a, { toValue: 1, duration: 400 + i * 20, easing: Easing.inOut(Easing.sin), useNativeDriver: !isWeb }),
+          Animated.timing(a, { toValue: 0, duration: 400 + i * 20, easing: Easing.inOut(Easing.sin), useNativeDriver: !isWeb }),
         ])
       );
       return loop;
@@ -147,9 +147,9 @@ function Home({ settings }) {
     const drift = (val, to, duration) =>
       Animated.loop(
         Animated.sequence([
-          Animated.timing(val, { toValue: to, duration, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-          Animated.timing(val, { toValue: -to, duration, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-          Animated.timing(val, { toValue: 0, duration: duration * 0.6, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+          Animated.timing(val, { toValue: to, duration, easing: Easing.inOut(Easing.quad), useNativeDriver: !isWeb }),
+          Animated.timing(val, { toValue: -to, duration, easing: Easing.inOut(Easing.quad), useNativeDriver: !isWeb }),
+          Animated.timing(val, { toValue: 0, duration: duration * 0.6, easing: Easing.inOut(Easing.quad), useNativeDriver: !isWeb }),
         ])
       );
 
@@ -160,8 +160,8 @@ function Home({ settings }) {
 
     const vignetteLoop = Animated.loop(
       Animated.sequence([
-        Animated.timing(vignette, { toValue: 1, duration: 4000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(vignette, { toValue: 0, duration: 4000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(vignette, { toValue: 1, duration: 4000, easing: Easing.inOut(Easing.sin), useNativeDriver: !isWeb }),
+        Animated.timing(vignette, { toValue: 0, duration: 4000, easing: Easing.inOut(Easing.sin), useNativeDriver: !isWeb }),
       ])
     );
 
@@ -324,29 +324,32 @@ function Home({ settings }) {
 
       <View style={styles.heroArea}>
         <Waveform active={isRecording || isSpeaking} />
-        <Pressable
-          onPress={() => {
-            if (isRecording) {
-              stop();
-            } else if (!isProcessing) {
-              start();
-            }
-          }}
-          onPressIn={() => setPressed(true)}
-          onPressOut={() => setPressed(false)}
-          style={[
-            styles.micLarge,
-            pressed && styles.micLargePressed,
-            (isRecording || isSpeaking) && styles.micLargeRecording,
-          ]}
-        >
-          <Text style={styles.micTextLarge}>🎤</Text>
-          {isProcessing && (
-            <View style={styles.micOverlay}>
-              <ActivityIndicator size="large" color="#EAFBFF" />
-            </View>
-          )}
-        </Pressable>
+        <View style={[styles.micOuter, (isRecording || isSpeaking) && styles.micOuterActive]}>
+          <Pressable
+            onPress={() => {
+              if (isRecording) {
+                stop();
+              } else if (!isProcessing) {
+                start();
+              }
+            }}
+            onPressIn={() => setPressed(true)}
+            onPressOut={() => setPressed(false)}
+            style={[
+              styles.micLarge,
+              pressed && styles.micLargePressed,
+              (isRecording || isSpeaking) && styles.micLargeRecording,
+            ]}
+          >
+            <Text style={styles.micTextLarge}>🎤</Text>
+            {isProcessing && (
+              <View style={styles.micOverlay}>
+                <ActivityIndicator size="large" color="#EAFBFF" />
+              </View>
+            )}
+          </Pressable>
+        </View>
+        {!isIdle && <Text style={styles.statusText}>{status}</Text>}
         {isIdle && <Text style={styles.hint}>Tap the mic to speak</Text>}
       </View>
 
@@ -376,42 +379,62 @@ function Settings({ settings, setSettings }) {
     await saveSettings(s);
   };
 
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+
   return (
-    <ScrollView contentContainerStyle={[styles.container, { paddingBottom: 140 }]} {...panResponder.panHandlers}>
-      <Text style={styles.title}>Settings</Text>
-
-      <Text style={styles.label}>Language</Text>
-      <View style={styles.row}>
-        {LANG_MODES.map(l => {
-          const selected = settings.langMode === l.key;
-          return (
-            <Pressable
-              key={l.key}
-              onPress={() => update("langMode", l.key)}
-              style={[styles.pill, selected && styles.pillSelected]}
-            >
-              <Text style={[styles.pillText, selected && styles.pillTextSelected]}>{l.label}</Text>
-            </Pressable>
-          );
-        })}
+    <View style={{ flex: 1, backgroundColor: "#0a0e12" }}>
+      <View style={StyleSheet.absoluteFill}>
+        <SkiaBackground
+          width={width}
+          height={height}
+          isRecording={false}
+          isProcessing={false}
+        />
       </View>
+      <ScrollView contentContainerStyle={[styles.settingsContainer, { paddingBottom: 140, paddingTop: insets.top + 20 }]} {...panResponder.panHandlers}>
+        <Text style={styles.title}>Settings</Text>
+        <Text style={styles.settingsSubtitle}>Customize your voice assistant experience</Text>
 
-      <Text style={styles.label}>Voice</Text>
-      <View style={styles.row}>
-        {VOICES.map(v => {
-          const selected = settings.voice === v;
-          return (
-            <Pressable
-              key={v}
-              onPress={() => update("voice", v)}
-              style={[styles.pill, selected && styles.pillSelected]}
-            >
-              <Text style={[styles.pillText, selected && styles.pillTextSelected]}>{v}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    </ScrollView>
+        <View style={styles.settingsCard}>
+          <Text style={styles.sectionHeader}>Language Mode</Text>
+          <Text style={styles.sectionDescription}>Choose how the assistant detects your language</Text>
+          <View style={styles.row}>
+            {LANG_MODES.map(l => {
+              const selected = settings.langMode === l.key;
+              return (
+                <Pressable
+                  key={l.key}
+                  onPress={() => update("langMode", l.key)}
+                  style={[styles.pill, selected && styles.pillSelected]}
+                >
+                  <Text style={[styles.pillText, selected && styles.pillTextSelected]}>{l.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={styles.settingsCard}>
+          <Text style={styles.sectionHeader}>Voice</Text>
+          <Text style={styles.sectionDescription}>Select the voice for AI responses</Text>
+          <View style={styles.row}>
+            {VOICES.map(v => {
+              const selected = settings.voice === v;
+              return (
+                <Pressable
+                  key={v}
+                  onPress={() => update("voice", v)}
+                  style={[styles.pill, selected && styles.pillSelected]}
+                >
+                  <Text style={[styles.pillText, selected && styles.pillTextSelected]}>{v}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -433,34 +456,57 @@ export default function App() {
       <Tab.Navigator
         screenOptions={({ route }) => ({
           headerShown: false,
-          tabBarIcon: ({ focused, color, size }) => {
+          tabBarIcon: ({ focused }) => {
             const icon = route.name === "Home" ? "🏠" : "⚙️";
-            return <Text style={{ fontSize: 18, color: focused ? "#7af7ff" : "#9CC9D9" }}>{icon}</Text>;
+            return (
+              <View style={{ 
+                alignItems: 'center', 
+                justifyContent: 'center',
+                width: 44,
+                height: 44,
+                borderRadius: 22,
+                backgroundColor: focused ? 'rgba(0, 201, 255, 0.15)' : 'transparent',
+              }}>
+                <Text style={{ fontSize: 22 }}>{icon}</Text>
+              </View>
+            );
           },
-          tabBarActiveTintColor: "#7af7ff",
-          tabBarInactiveTintColor: "#9CC9D9",
+          tabBarActiveTintColor: "#00d4ff",
+          tabBarInactiveTintColor: "#6a8a99",
           tabBarStyle: {
             position: "absolute",
-            left: 12,
-            right: 12,
-            bottom: 8,
-            backgroundColor: "rgba(10, 15, 18, 0.6)",
+            left: 20,
+            right: 20,
+            bottom: 16,
+            height: 70,
+            backgroundColor: "rgba(10, 18, 22, 0.85)",
             borderTopColor: "transparent",
-            borderRadius: 20,
-            paddingVertical: 4,
-            paddingHorizontal: 6,
-            elevation: 12,
-            shadowColor: "#000",
-            shadowOpacity: 0.25,
-            shadowRadius: 12,
-            shadowOffset: { width: 0, height: 8 },
+            borderRadius: 24,
+            paddingVertical: 8,
+            paddingHorizontal: 12,
+            borderWidth: 1,
+            borderColor: "rgba(0, 201, 255, 0.1)",
+            ...(Platform.OS === 'web' ? {
+              backdropFilter: 'blur(20px)',
+              boxShadow: '0 8px 32px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0, 201, 255, 0.05)',
+            } : {
+              elevation: 16,
+              shadowColor: "#000",
+              shadowOpacity: 0.4,
+              shadowRadius: 16,
+              shadowOffset: { width: 0, height: 8 },
+            }),
           },
           tabBarItemStyle: {
-            marginHorizontal: 6,
-            borderRadius: 14,
+            marginHorizontal: 8,
+            borderRadius: 16,
+            paddingVertical: 4,
           },
-          tabBarActiveBackgroundColor: "rgba(0, 201, 255, 0.15)",
-          tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
+          tabBarLabelStyle: { 
+            fontSize: 12, 
+            fontWeight: "600",
+            marginTop: -4,
+          },
           tabBarPressColor: "#05242b",
           tabBarPressOpacity: 0.7,
         })}
@@ -479,58 +525,119 @@ export default function App() {
 /* ---------------- STYLES ---------------- */
 
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, padding: 24, paddingTop: 80, paddingBottom: 100, backgroundColor: "#12041A" },
-  bg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#12041A" },
+  container: { 
+    flexGrow: 1, 
+    padding: 24, 
+    paddingTop: 80, 
+    paddingBottom: 120, 
+    backgroundColor: "#0a0e12" 
+  },
+  bg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#0a0e12" },
 
   bgTranscript: {
     position: "absolute",
-    left: 24,
-    right: 24,
+    left: 32,
+    right: 32,
     color: "#CDEAF6",
-    opacity: 0.18,
-    fontSize: 18,
-    lineHeight: 26,
-    fontWeight: "500",
+    opacity: 0.25,
+    fontSize: 20,
+    lineHeight: 30,
+    fontWeight: "400",
+    letterSpacing: 0.3,
+    textAlign: "center",
   },
 
-  waveContainer: { flexDirection: "row", alignSelf: "center", marginBottom: 10, gap: 7, height: 38, alignItems: "center" },
-  waveBar: { width: 8, height: 36, borderRadius: 4, backgroundColor: "#33e7ff", shadowColor: "#00e5ff", shadowOpacity: 0.6, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
+  waveContainer: { 
+    flexDirection: "row", 
+    alignSelf: "center", 
+    marginBottom: 24, 
+    gap: 6, 
+    height: 50, 
+    alignItems: "center" 
+  },
+  waveBar: { 
+    width: 6, 
+    height: 40, 
+    borderRadius: 3, 
+    backgroundColor: "#00d4ff",
+    ...(Platform.OS === 'web' ? {
+      boxShadow: '0 0 12px rgba(0, 212, 255, 0.6)',
+    } : {
+      shadowColor: "#00d4ff", 
+      shadowOpacity: 0.8, 
+      shadowRadius: 10, 
+      shadowOffset: { width: 0, height: 0 },
+    }),
+  },
 
-  title: { fontSize: 26, fontWeight: "700", marginBottom: 16, color: "#EAF6FF" },
+  title: { 
+    fontSize: 32, 
+    fontWeight: "700", 
+    marginBottom: 24, 
+    color: "#ffffff",
+    letterSpacing: -0.5,
+  },
 
   heroArea: {
     flexGrow: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: 16,
-    paddingVertical: 24,
+    gap: 20,
+    paddingVertical: 32,
   },
+  
+  micOuter: {
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0, 201, 255, 0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(0, 201, 255, 0.15)",
+  },
+  
   micLarge: {
-    width: 200,
-    height: 200,
-    borderRadius: 100,
+    width: 160,
+    height: 160,
+    borderRadius: 80,
     backgroundColor: "#00c9ff",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#00e5ff",
-    shadowOpacity: 0.7,
-    shadowOffset: { width: 0, height: 14 },
-    shadowRadius: 28,
-    elevation: 10,
-    borderWidth: 3,
-    borderColor: "#7af7ff",
+    borderWidth: 2,
+    borderColor: "rgba(122, 247, 255, 0.5)",
+    ...(Platform.OS === 'web' ? {
+      backgroundImage: 'linear-gradient(145deg, #00d4ff, #0099cc)',
+      boxShadow: '0 8px 32px rgba(0, 201, 255, 0.4), 0 0 60px rgba(0, 201, 255, 0.2), inset 0 1px 0 rgba(255,255,255,0.2)',
+      transitionDuration: '0.2s',
+      transitionProperty: 'all',
+    } : {
+      shadowColor: "#00c9ff",
+      shadowOpacity: 0.6,
+      shadowOffset: { width: 0, height: 12 },
+      shadowRadius: 32,
+      elevation: 12,
+    }),
   },
   micLargePressed: {
-    transform: [{ scale: 0.97 }],
-    shadowOpacity: 0.9,
-    shadowRadius: 34,
+    transform: [{ scale: 0.95 }],
+    ...(Platform.OS === 'web' ? {
+      boxShadow: '0 4px 20px rgba(0, 201, 255, 0.5), 0 0 40px rgba(0, 201, 255, 0.3)',
+    } : {
+      shadowOpacity: 0.8,
+      shadowRadius: 40,
+    }),
   },
   micLargeRecording: {
     borderColor: "#9afaff",
-    shadowColor: "#7af7ff",
-    shadowOpacity: 0.85,
+    ...(Platform.OS === 'web' ? {
+      boxShadow: '0 8px 40px rgba(0, 201, 255, 0.6), 0 0 80px rgba(0, 201, 255, 0.4), inset 0 1px 0 rgba(255,255,255,0.3)',
+    } : {
+      shadowColor: "#7af7ff",
+      shadowOpacity: 0.9,
+    }),
   },
-  micTextLarge: { fontSize: 88, color: "#00141a" },
+  micTextLarge: { fontSize: 72, color: "#001a22" },
   micOverlay: {
     position: "absolute",
     top: 0,
@@ -539,14 +646,26 @@ const styles = StyleSheet.create({
     bottom: 0,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(0, 20, 26, 0.25)",
-    borderRadius: 100,
+    backgroundColor: "rgba(0, 20, 26, 0.4)",
+    borderRadius: 80,
+    backdropFilter: "blur(4px)",
   },
   hint: {
-    marginTop: 6,
-    color: "#B7E8F5",
-    opacity: 0.8,
-    fontSize: 14,
+    marginTop: 12,
+    color: "#8cc4d6",
+    opacity: 0.9,
+    fontSize: 16,
+    fontWeight: "500",
+    letterSpacing: 0.5,
+  },
+
+  statusText: {
+    marginTop: 8,
+    color: "#00d4ff",
+    fontSize: 15,
+    fontWeight: "600",
+    letterSpacing: 1,
+    textTransform: "uppercase",
   },
 
   mic: {
@@ -564,17 +683,100 @@ const styles = StyleSheet.create({
   micText: { fontSize: 54, color: "#00141a" },
 
   status: { textAlign: "center", marginTop: 14, color: "#B7E8F5", fontSize: 16, fontWeight: "600" },
-  label: { fontWeight: "600", marginTop: 20, color: "#CDEAF6" },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 },
-  pill: {
-    paddingVertical: 10, paddingHorizontal: 14,
-    borderRadius: 999, borderWidth: 1, borderColor: "#1e3a44", backgroundColor: "#0a0f12"
+  
+  label: { 
+    fontWeight: "700", 
+    marginTop: 28, 
+    marginBottom: 4,
+    color: "#ffffff",
+    fontSize: 16,
+    letterSpacing: 0.3,
   },
-  pillSelected: { backgroundColor: "#05242b", borderColor: "#00c9ff" },
-  pillText: { color: "#9CC9D9", fontWeight: "500" },
-  pillTextSelected: { color: "#7af7ff", fontWeight: "700" },
+  
+  sectionHeader: {
+    fontSize: 13,
+    color: "#6a8a99",
+    fontWeight: "600",
+    letterSpacing: 1.5,
+    textTransform: "uppercase",
+    marginTop: 32,
+    marginBottom: 12,
+  },
+  
+  row: { 
+    flexDirection: "row", 
+    flexWrap: "wrap", 
+    gap: 10, 
+    marginTop: 12 
+  },
+  
+  pill: {
+    paddingVertical: 12, 
+    paddingHorizontal: 18,
+    borderRadius: 12, 
+    borderWidth: 1, 
+    borderColor: "rgba(0, 201, 255, 0.15)", 
+    backgroundColor: "rgba(10, 20, 26, 0.8)",
+    ...(Platform.OS === 'web' ? {
+      transition: 'all 0.2s ease',
+      cursor: 'pointer',
+    } : {}),
+  },
+  pillSelected: { 
+    backgroundColor: "rgba(0, 201, 255, 0.15)", 
+    borderColor: "#00c9ff",
+    ...(Platform.OS === 'web' ? {
+      boxShadow: '0 0 20px rgba(0, 201, 255, 0.2)',
+    } : {}),
+  },
+  pillText: { 
+    color: "#8cc4d6", 
+    fontWeight: "500",
+    fontSize: 14,
+    textTransform: "capitalize",
+  },
+  pillTextSelected: { color: "#00d4ff", fontWeight: "700" },
 
-  reply: { color: "#CDEAF6", fontSize: 20, textAlign: "center", marginTop: 12 }, // kept for possible future use
+  reply: { color: "#CDEAF6", fontSize: 20, textAlign: "center", marginTop: 12 },
+  
+  micOuterActive: {
+    borderColor: "rgba(0, 201, 255, 0.4)",
+    backgroundColor: "rgba(0, 201, 255, 0.12)",
+    ...(Platform.OS === 'web' ? {
+      boxShadow: '0 0 40px rgba(0, 201, 255, 0.2)',
+    } : {}),
+  },
+  
+  settingsContainer: {
+    padding: 24,
+    paddingTop: 40,
+  },
+  
+  settingsSubtitle: {
+    fontSize: 16,
+    color: "#6a8a99",
+    marginBottom: 32,
+    lineHeight: 22,
+  },
+  
+  settingsCard: {
+    backgroundColor: "rgba(10, 20, 26, 0.7)",
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: "rgba(0, 201, 255, 0.1)",
+    ...(Platform.OS === 'web' ? {
+      backdropFilter: 'blur(10px)',
+    } : {}),
+  },
+  
+  sectionDescription: {
+    fontSize: 14,
+    color: "#6a8a99",
+    marginBottom: 16,
+    lineHeight: 20,
+  },
 });
 
 
