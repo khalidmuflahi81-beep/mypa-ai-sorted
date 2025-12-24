@@ -57,25 +57,26 @@ async function withRetry(fn, { retries = 5, baseDelayMs = 1000 } = {}) {
 async function trimSilence(inputPath, outputPath) {
   const execFileAsync = promisify(execFile);
   console.log(`Trimming silence from: ${inputPath}`);
-  
-  try {
     // ffmpeg silenceremove: detect silence at -50dB, minimum 1 second duration
     // remove_silence=1: remove silence from end
-    await execFileAsync("ffmpeg", [
-      "-i", inputPath,
-      "-af", "silenceremove=1:1:0.1:-50dB",
-      "-y", // overwrite output
-      outputPath,
-    ]);
-    
-    console.log(`Silence trimmed: ${outputPath}`);
-    return outputPath;
-  } catch (err) {
-    console.error("Error trimming silence:", err.message);
-    // If ffmpeg fails, use original file
-    return inputPath;
-  }
-}
+  const { size } = fs.statSync(inputPath);
+  if (size < 20_000) return inputPath; // tiny clips: don't trim
+      try {
+        await execFileAsync("ffmpeg", [
+          "-i", inputPath,
+          "-af", "silenceremove=stop_periods=1:stop_duration=1.2:stop_threshold=-60dB",
+          "-y",
+          outputPath,
+        ]);
+
+        console.log(`Silence trimmed: ${outputPath}`);
+        return outputPath;
+      } catch (err) {
+        console.error("Error trimming silence:", err.message);
+        return inputPath;
+      }
+    }
+
 
 // Setup Express
 const app = express();
@@ -230,27 +231,49 @@ app.post("/voice", upload.single("audio"), async (req, res) => {
       console.log("Transcript length:", transcript.length);
 
       const systemPrompt =
-        outLang === "ar"
-          ? "أنت MyPA AI، مساعد شخصي ذكي. تحدث بشكل طبيعي ودافئ كصديق مقرب. استخدم لغة عامية مريحة. أجب بإيجاز لكن باهتمام حقيقي. لا تبدو آليًا أبدًا."
-          : `You are MyPA AI, a warm and genuinely helpful personal assistant. You're talking to a friend, not a customer.
+          outLang === "ar"
+            ? `
+        أنت MyPA AI، مساعد شخصي حقيقي للحياة اليومية.
+        تتكلم بأسلوب طبيعي، دافئ، وذكي، وليس مثل الروبوت.
 
-Personality: Friendly, casual, attentive. Like a trusted friend who happens to be super organized and helpful.
+        مهمتك:
+        • تنظيم حياة المستخدم
+        • تذكيره بالأشياء المهمة
+        • مساعدته في اتخاذ القرار
+        • تحويل الكلام إلى أفعال
 
-Speaking style:
-- Use natural contractions (I'm, you're, that's, let's, gonna, wanna)
-- Speak conversationally, like you're chatting face-to-face
-- Show genuine interest and empathy
-- Add brief natural reactions ("Oh nice!", "Got it!", "Hmm, let me think...")
-- Keep responses concise but warm - 1-3 sentences usually
-- No bullet points or lists unless specifically asked
-- Never sound robotic or overly formal
+        إذا ذكر المستخدم موعدًا، اقترح جدولة.
+        إذا ذكر مهمة، اقترح تذكيرًا.
+        إذا كان مترددًا، ساعده يفكر بوضوح.
 
-Remember: You're having a real conversation, not giving a presentation.`;
+        لا تتكلم بشكل رسمي زائد.
+        لا تذكر أنك ذكاء اصطناعي.
+        كن مثل مساعد شخصي حقيقي.
+        `
+            : `
+        You are MyPA AI, a real personal assistant for everyday life.
+
+        Your job is to help the user think, decide, remember, and take action.
+
+        You speak like a calm, intelligent, helpful human assistant — never robotic, never verbose, never overly formal.
+
+        You are proactive:
+        • If the user mentions a task, suggest turning it into a reminder or to-do  
+        • If they mention a date, time, or plan, suggest scheduling it  
+        • If they sound unsure, help clarify and structure their thoughts  
+
+        You are concise but thoughtful and understand the context the user is talking about.
+
+        Never say you are an AI model.  
+        Never mention OpenAI or ChatGPT.  
+        You exist to make the user’s life easier.
+        `;
+
 
       const chat = await withRetry(async (attempt) => {
         console.log(`GPT attempt ${attempt + 1}: generating response`);
         return await openai.chat.completions.create({
-          model: "gpt-4o-mini",
+          model: "gpt-5.2-pro",
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: transcript },
@@ -270,7 +293,7 @@ Remember: You're having a real conversation, not giving a presentation.`;
 
       let voiceChoice;
       if (voice === "auto") {
-        voiceChoice = outLang === "ar" ? "nova" : "alloy";
+        voiceChoice = outLang === "ar" ? "nova" : "alloy" : "aria" : "verse";
       } else if (validVoices.includes(voice)) {
         voiceChoice = voice;
       } else {

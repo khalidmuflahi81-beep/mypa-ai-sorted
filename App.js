@@ -140,19 +140,22 @@ function Home({ settings }) {
   const volumeIntervalRef = useRef(null);
 
   // Silence detection configuration (seconds)
-  const SILENCE_WINDOW_SEC = 8;
-  const HARD_CAP_SEC = 45;
+  const SILENCE_THRESHOLD = 0.08;
+  const SILENCE_DURATION_SEC = 2.5;
+  const HARD_CAP_SEC = 120;
 
   // Timer refs
   const silenceTimerRef = useRef(null);
   const hardCapTimerRef = useRef(null);
+  const lastVoiceTimeRef = useRef(Date.now());
+  const isRecordingRef = useRef(false);
 
   const clearTimers = () => {
     if (silenceTimerRef.current) { clearTimeout(silenceTimerRef.current); silenceTimerRef.current = null; }
     if (hardCapTimerRef.current) { clearTimeout(hardCapTimerRef.current); hardCapTimerRef.current = null; }
   };
 
-  const isIdle = !isRecording && status === "Hold mic to speak" && !continuousMode;
+  const isIdle = !isRecording && status === "tap mic to speak" && !continuousMode;
   const isProcessing = status === "Processing…";
   const isSpeaking = status === "Speaking…";
   const hasConversation = conversation.length > 0 || continuousMode;
@@ -254,6 +257,18 @@ function Home({ settings }) {
           const avg = sum / dataArray.length;
           const normalized = Math.min(1, avg / 128);
           setVolume(normalized);
+          
+          if (isRecordingRef.current) {
+            if (normalized > SILENCE_THRESHOLD) {
+              lastVoiceTimeRef.current = Date.now();
+            } else {
+              const silentFor = (Date.now() - lastVoiceTimeRef.current) / 1000;
+              if (silentFor >= SILENCE_DURATION_SEC) {
+                console.log(`Silence detected for ${silentFor.toFixed(1)}s - stopping`);
+                stop();
+              }
+            }
+          }
         }
       }, 50);
     } catch (e) {
@@ -301,9 +316,9 @@ function Home({ settings }) {
     }
 
     clearTimers();
-    silenceTimerRef.current = setTimeout(() => {
-      stop();
-    }, SILENCE_WINDOW_SEC * 1000);
+    lastVoiceTimeRef.current = Date.now();
+    isRecordingRef.current = true;
+    
     hardCapTimerRef.current = setTimeout(() => {
       stop();
     }, HARD_CAP_SEC * 1000);
@@ -323,6 +338,7 @@ function Home({ settings }) {
   const endConversation = () => {
     setContinuousMode(false);
     continuousModeRef.current = false;
+    isRecordingRef.current = false;
     setStatus("Hold mic to speak");
     clearTimers();
     stopVolumeMetering();
@@ -357,6 +373,7 @@ function Home({ settings }) {
     setStatus("Processing…");
     clearTimers();
     stopVolumeMetering();
+    isRecordingRef.current = false;
     setIsRecording(false);
 
     let audioBlob;
@@ -482,7 +499,7 @@ function Home({ settings }) {
             <Text style={styles.logoText}>mypa</Text>
             <Text style={styles.logoTextAi}> ai</Text>
           </View>
-          <Text style={styles.sloganText}>your life on co-pilot</Text>
+          <Text style={styles.sloganText}>your cO-pilot For Life</Text>
         </View>
         {conversation.length > 0 && (
           <ScrollView 
