@@ -28,7 +28,7 @@ if (!isWeb) {
 const BACKEND_BASE = "https://a1af8981-c51b-4c9e-bdf1-b47d26a88735-00-1jffla5qlomgh.picard.replit.dev:3000";
 const BACKEND_URL = `${BACKEND_BASE}/voice`;
 
-const VOICES = ["nova", "shimmer", "echo", "onyx", "fable", "alloy", "ash", "sage", "coral"];
+const VOICES = ["nova", "alloy", "shimmer"];
 const LANG_MODES = [
   { key: "auto", label: "Auto" },
   { key: "en", label: "English" },
@@ -37,7 +37,7 @@ const LANG_MODES = [
 
 const STORAGE_KEY = "mypa_settings";
 
-const ALLOWED_VOICES = ["nova", "shimmer", "echo", "onyx", "fable", "alloy", "ash", "sage", "coral"];
+const ALLOWED_VOICES = ["nova", "alloy", "shimmer"];
 
 async function loadSettings() {
   const raw = await AsyncStorage.getItem(STORAGE_KEY);
@@ -499,7 +499,7 @@ function Home({ settings }) {
             <Text style={styles.logoText}>mypa</Text>
             <Text style={styles.logoTextAi}> ai</Text>
           </View>
-          <Text style={styles.sloganText}>your cO-pilot For Life</Text>
+          <Text style={styles.sloganText}>your life on co-pilot</Text>
         </View>
         {conversation.length > 0 && (
           <ScrollView 
