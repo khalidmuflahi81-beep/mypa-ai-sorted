@@ -1,6 +1,5 @@
-console.log("✅ APP.JS UPDATED ON MAC");
-
 import React, { useEffect, useRef, useState } from "react";
+import LoginScreen from "./LoginScreen";
 import { View, Text, Pressable, StyleSheet, ScrollView, Animated, Easing, useWindowDimensions, Image, ActivityIndicator, PanResponder, Platform } from "react-native";
 import { NavigationContainer, useNavigation } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
@@ -8,6 +7,8 @@ import SkiaBackground from "./components/SkiaBackground";
 import SiriOrbital from "./components/SiriOrbital";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+
+console.log("✅ APP.JS UPDATED ON MAC");
 
 const isWeb = Platform.OS === 'web';
 
@@ -904,12 +905,19 @@ const Tab = createBottomTabNavigator();
 
 export default function App() {
   const [settings, setSettings] = useState(null);
+    const [session, setSession] = useState(null);
+
 
   useEffect(() => {
     loadSettings().then(setSettings);
   }, []);
 
+  if (!session) {
+    return <LoginScreen onSuccess={(s) => setSession(s)} />;
+  }
+
   if (!settings) return null;
+
 
   return (
     <NavigationContainer>
