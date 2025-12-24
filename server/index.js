@@ -6,7 +6,11 @@ import crypto from "crypto";
 import OpenAI from "openai";
 import { execFile } from "child_process";
 import { promisify } from "util";
-import { getTodayEvents, getUpcomingEvents, createCalendarEvent } from './calendar.js';
+import {
+  getTodayEvents,
+  getUpcomingEvents,
+  createCalendarEvent,
+} from "./calendar.js";
 
 console.log("starting MyPA backend...");
 
@@ -58,26 +62,27 @@ async function withRetry(fn, { retries = 5, baseDelayMs = 1000 } = {}) {
 async function trimSilence(inputPath, outputPath) {
   const execFileAsync = promisify(execFile);
   console.log(`Trimming silence from: ${inputPath}`);
-    // ffmpeg silenceremove: detect silence at -50dB, minimum 1 second duration
-    // remove_silence=1: remove silence from end
+  // ffmpeg silenceremove: detect silence at -50dB, minimum 1 second duration
+  // remove_silence=1: remove silence from end
   const { size } = fs.statSync(inputPath);
   if (size < 20_000) return inputPath; // tiny clips: don't trim
-      try {
-        await execFileAsync("ffmpeg", [
-          "-i", inputPath,
-          "-af", "silenceremove=stop_periods=1:stop_duration=1.2:stop_threshold=-60dB",
-          "-y",
-          outputPath,
-        ]);
+  try {
+    await execFileAsync("ffmpeg", [
+      "-i",
+      inputPath,
+      "-af",
+      "silenceremove=stop_periods=1:stop_duration=1.2:stop_threshold=-60dB",
+      "-y",
+      outputPath,
+    ]);
 
-        console.log(`Silence trimmed: ${outputPath}`);
-        return outputPath;
-      } catch (err) {
-        console.error("Error trimming silence:", err.message);
-        return inputPath;
-      }
-    }
-
+    console.log(`Silence trimmed: ${outputPath}`);
+    return outputPath;
+  } catch (err) {
+    console.error("Error trimming silence:", err.message);
+    return inputPath;
+  }
+}
 
 // Setup Express
 const app = express();
@@ -145,7 +150,6 @@ app.get("/job/:id", (req, res) => {
 // Serve audio files
 app.use("/audio", express.static(audioDir));
 
-
 app.post("/voice", upload.single("audio"), async (req, res) => {
   const langMode = String(req.body?.langMode || "auto").toLowerCase();
   const voice = String(req.body?.voice || "auto").toLowerCase(); // auto = pick best per language
@@ -206,7 +210,9 @@ app.post("/voice", upload.single("audio"), async (req, res) => {
       // Apply VAD (Voice Activity Detection) - trim silence from end
       trimmedPath = `${filePath}.trimmed.${ext}`;
       await trimSilence(filePath, trimmedPath);
-      const finalAudioPath = fs.existsSync(trimmedPath) ? trimmedPath : filePath;
+      const finalAudioPath = fs.existsSync(trimmedPath)
+        ? trimmedPath
+        : filePath;
 
       const transcription = await withRetry(async (attempt) => {
         console.log(`Whisper attempt ${attempt + 1}: sending audio file`);
@@ -216,6 +222,7 @@ app.post("/voice", upload.single("audio"), async (req, res) => {
           model: "whisper-1",
         });
       });
+      console.log("TRANSCRIPT:", transcript);
 
       const transcript = transcription.text || "";
       function detectLangFromText(text) {
@@ -232,8 +239,8 @@ app.post("/voice", upload.single("audio"), async (req, res) => {
       console.log("Transcript length:", transcript.length);
 
       const systemPrompt =
-          outLang === "ar"
-            ? `
+        outLang === "ar"
+          ? `
         أنت MyPA AI، مساعد شخصي حقيقي للحياة اليومية.
         تتكلم بأسلوب طبيعي، دافئ، وذكي، وليس مثل الروبوت.
 
@@ -251,9 +258,9 @@ app.post("/voice", upload.single("audio"), async (req, res) => {
         لا تذكر أنك ذكاء اصطناعي.
         كن مثل مساعد شخصي حقيقي.
         `
-            : `
+          : `
         You are MyPA AI, a real personal assistant for everyday life.
-        Today's date is: ${new Date().toISOString().split('T')[0]}
+        Today's date is: ${new Date().toISOString().split("T")[0]}
 
         Your job is to help the user think, decide, remember, and take action.
 
@@ -277,7 +284,6 @@ app.post("/voice", upload.single("audio"), async (req, res) => {
         You exist to make the user’s life easier.
         `;
 
-
       const chat = await withRetry(async (attempt) => {
         console.log(`GPT attempt ${attempt + 1}: generating response`);
         return await openai.chat.completions.create({
@@ -292,33 +298,99 @@ app.post("/voice", upload.single("audio"), async (req, res) => {
       let reply = chat.choices?.[0]?.message?.content || "";
       console.log("Reply length:", reply.length);
 
-      // Check if GPT responded with a calendar action
-      let calendarResult = null;
-      try {
-        const trimmedReply = reply.trim();
-        if (trimmedReply.startsWith('{') && trimmedReply.includes('"action"')) {
-          const actionData = JSON.parse(trimmedReply);
-          if (actionData.action === 'create_event') {
-            console.log("Creating calendar event:", actionData);
-            const startDateTime = new Date(`${actionData.date}T${actionData.time}:00`);
-            const endDateTime = new Date(startDateTime.getTime() + (actionData.duration || 60) * 60000);
-            
-            calendarResult = await createCalendarEvent({
-              title: actionData.title,
-              startTime: startDateTime.toISOString(),
-              endTime: endDateTime.toISOString(),
-              description: actionData.description || '',
-            });
-            console.log("Calendar event created:", calendarResult);
-            
-            // Replace the JSON with a friendly confirmation
-            reply = outLang === "ar" 
-              ? `تم إضافة "${actionData.title}" للتقويم في ${actionData.date} الساعة ${actionData.time}`
-              : `Done! I've added "${actionData.title}" to your calendar on ${actionData.date} at ${actionData.time}.`;
+      // --- helper: extract first JSON object from a messy AI response ---
+      function extractFirstJsonObject(text) {
+        if (!text) return null;
+
+        const s = text.indexOf("{");
+        const e = text.lastIndexOf("}");
+        if (s === -1 || e === -1 || e <= s) return null;
+
+        const candidate = text.slice(s, e + 1).trim();
+
+        try {
+          return JSON.parse(candidate);
+        } catch {
+          // Try to find a smaller valid JSON object by scanning braces
+          let depth = 0;
+          let start = -1;
+          for (let i = 0; i < text.length; i++) {
+            const ch = text[i];
+            if (ch === "{") {
+              if (depth === 0) start = i;
+              depth++;
+            } else if (ch === "}") {
+              depth--;
+              if (depth === 0 && start !== -1) {
+                const chunk = text.slice(start, i + 1);
+                try {
+                  return JSON.parse(chunk);
+                } catch {}
+                start = -1;
+              }
+            }
           }
         }
-      } catch (parseErr) {
-        console.log("Not a calendar action or parse error:", parseErr.message);
+
+        return null;
+      }
+
+      // Check if GPT responded with a calendar action (ROBUST)
+      let calendarResult = null;
+      try {
+        const actionData = extractFirstJsonObject(reply);
+
+        if (actionData?.action === "create_event") {
+          console.log("Creating calendar event:", actionData);
+
+          // validate required fields
+          if (!actionData.title || !actionData.date || !actionData.time) {
+            throw new Error("Missing title/date/time in create_event JSON.");
+          }
+
+          // ensure time format HH:MM
+          const timeOk = /^\d{2}:\d{2}$/.test(actionData.time);
+          if (!timeOk) {
+            throw new Error(
+              `Time must be HH:MM (24h). Got: ${actionData.time}`,
+            );
+          }
+
+          const startDateTime = new Date(
+            `${actionData.date}T${actionData.time}:00`,
+          );
+          if (Number.isNaN(startDateTime.getTime())) {
+            throw new Error("Invalid date/time generated for calendar event.");
+          }
+
+          const endDateTime = new Date(
+            startDateTime.getTime() +
+              (Number(actionData.duration) || 60) * 60000,
+          );
+
+          calendarResult = await createCalendarEvent({
+            title: actionData.title,
+            startTime: startDateTime.toISOString(),
+            endTime: endDateTime.toISOString(),
+            description: actionData.description || "",
+            location: actionData.location || "",
+          });
+
+          console.log("Calendar event created:", calendarResult);
+
+          // Replace reply with confirmation that includes the event link (proof)
+          reply =
+            outLang === "ar"
+              ? `تمت الإضافة ✅ "${actionData.title}" بتاريخ ${actionData.date} الساعة ${actionData.time}\nالرابط: ${calendarResult.link}`
+              : `Added ✅ "${actionData.title}" on ${actionData.date} at ${actionData.time}.\nLink: ${calendarResult.link}`;
+        }
+      } catch (err) {
+        console.error("Calendar create_event failed:", err.message);
+        // IMPORTANT: don't pretend it worked
+        reply =
+          outLang === "ar"
+            ? `ما قدرت أضيفه للتقويم بسبب خطأ: ${err.message}`
+            : `I couldn't add that to your calendar due to an error: ${err.message}`;
       }
 
       // Generate speech for reply
