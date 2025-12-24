@@ -222,9 +222,9 @@ app.post("/voice", upload.single("audio"), async (req, res) => {
           model: "whisper-1",
         });
       });
-      console.log("TRANSCRIPT:", transcript);
 
       const transcript = transcription.text || "";
+      console.log("TRANSCRIPT:", transcript);
       function detectLangFromText(text) {
         // Arabic Unicode characters
         const arabicRegex = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
