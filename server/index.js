@@ -274,7 +274,7 @@ app.post("/voice", upload.single("audio"), async (req, res) => {
       const chat = await withRetry(async (attempt) => {
         console.log(`GPT attempt ${attempt + 1}: generating response`);
         return await openai.chat.completions.create({
-          model: "gpt-5.2-pro",
+          model: "gpt-4o",
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: transcript },

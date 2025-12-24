@@ -21,7 +21,7 @@ A React Native/Expo voice assistant application designed as a real-life Jarvis/l
 - **Graphics**: Shopify React Native Skia (native) / CSS (web)
 - **Storage**: AsyncStorage for settings and notes/tasks persistence
 - **Audio**: Web Audio API (web) / expo-av (native)
-- **Backend**: Express.js with OpenAI (Whisper, GPT-5.2-pro, TTS-1-HD)
+- **Backend**: Express.js with OpenAI (Whisper, GPT-4o, TTS-1-HD)
 - **Calendar**: Google Calendar API via googleapis
 
 ## Running the App
