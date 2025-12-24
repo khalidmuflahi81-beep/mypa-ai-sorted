@@ -118,12 +118,17 @@ export default function SkiaBackground({ width, height, isRecording = false, isP
         </Group>
 
         {/* Processing overlay: soft pulsing ring + center glow */}
-        {isProcessing && (
+        {isRecording && isProcessing && (
           <Group>
             {/* center glow */}
             <Group layer={<Paint><Blur blur={40} /></Paint>}>
-              <Circle c={vec(width / 2, height / 2)} r={80 + 6 * Math.sin(time * 1.2)} color="#7af7ff12" />
+              <Circle
+                c={vec(width / 2, height / 2)}
+                r={80 + 6 * Math.sin(time * 1.2)}
+                color="#7af7ff12"
+              />
             </Group>
+
             {/* pulsing ring */}
             <Group>
               <Circle

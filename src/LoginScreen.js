@@ -6,27 +6,17 @@ export default function LoginScreen({ onSuccess }) {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const API_BASE =
-    process.env.EXPO_PUBLIC_API_BASE_URL ||
-    process.env.REACT_APP_API_BASE_URL ||
-    "http://localhost:3000";
-
+  // For now: simple local login (no backend needed yet)
   async function login() {
-    if (!email || !password) return Alert.alert("Missing", "Enter email & password");
+    if (!email || !password) return Alert.alert("Missing", "Enter email and password");
+
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "Login failed");
-
-      onSuccess(data.token, data.user);
-    } catch (e) {
-      Alert.alert("Login error", e.message);
+      if (email.trim().toLowerCase() === "test@mypa.ai" && password === "Pass1234!") {
+        onSuccess({ token: "local-dev-token", user: { email: "test@mypa.ai" } });
+        return;
+      }
+      Alert.alert("Wrong login", "Use test@mypa.ai and Pass1234!");
     } finally {
       setLoading(false);
     }

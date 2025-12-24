@@ -7,6 +7,9 @@ import SkiaBackground from "./components/SkiaBackground";
 import SiriOrbital from "./components/SiriOrbital";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { TouchableOpacity } from "react-native";
+
+
 
 console.log("✅ APP.JS UPDATED ON MAC");
 
@@ -122,7 +125,7 @@ function Waveform({ active }) {
 function Home({ settings }) {
   const rec = useRef(null);
   const sound = useRef(null);
-  const [status, setStatus] = useState("Hold mic to speak");
+  const [status, setStatus] = useState("tap mic to speak");
   const [reply, setReply] = useState("");
   const [transcript, setTranscript] = useState("");
   const [isRecording, setIsRecording] = useState(false);
@@ -340,7 +343,7 @@ function Home({ settings }) {
     setContinuousMode(false);
     continuousModeRef.current = false;
     isRecordingRef.current = false;
-    setStatus("Hold mic to speak");
+    setStatus("tap mic to speak");
     clearTimers();
     stopVolumeMetering();
     if (isRecording) {
@@ -430,7 +433,7 @@ function Home({ settings }) {
           if (continuousModeRef.current) {
             setTimeout(() => start(), 500);
           } else {
-            setStatus("Done");
+            setStatus("done");
           }
         };
       } catch (err) {
@@ -602,7 +605,7 @@ function Home({ settings }) {
         </Pressable>
         {continuousMode && <Text style={styles.statusText}>{status} - Tap to end</Text>}
         {!continuousMode && !isIdle && <Text style={styles.statusText}>{status}</Text>}
-        {isIdle && <Text style={styles.hint}>Tap to speak</Text>}
+        {isIdle && <Text style={styles.hint}>TAP TO SPEAK</Text>}
       </Animated.View>
     </View>
   );
@@ -821,7 +824,7 @@ function CalendarScreen() {
 
 /* ---------------- SETTINGS ---------------- */
 
-function Settings({ settings, setSettings }) {
+function Settings({ settings, setSettings, onLogout }) {
   const navigation = useNavigation();
   const panResponder = useRef(
     PanResponder.create({
@@ -894,6 +897,26 @@ function Settings({ settings, setSettings }) {
             })}
           </View>
         </View>
+        <View style={styles.settingsCard}>
+          <Text style={styles.sectionHeader}>Account</Text>
+
+          <Pressable
+            onPress={onLogout}
+            style={{
+              marginTop: 16,
+              paddingVertical: 14,
+              borderRadius: 14,
+              alignItems: "center",
+              backgroundColor: "rgba(255,80,80,0.15)",
+              borderWidth: 1,
+              borderColor: "rgba(255,80,80,0.4)",
+            }}
+          >
+            <Text style={{ color: "#ff8080", fontWeight: "700", fontSize: 16 }}>
+              Log Out
+            </Text>
+          </Pressable>
+        </View>
       </ScrollView>
     </View>
   );
@@ -902,6 +925,138 @@ function Settings({ settings, setSettings }) {
 /* ---------------- APP ---------------- */
 
 const Tab = createBottomTabNavigator();
+
+function FluidTabBar({ state, descriptors, navigation }) {
+  const anim = useRef(new Animated.Value(state.index)).current;
+  const travel = useRef(new Animated.Value(0)).current; // 0→1→0 during moves
+  const { width } = useWindowDimensions();
+
+  useEffect(() => {
+    // liquid stretch pulse during tab change
+    travel.stopAnimation();
+    travel.setValue(0);
+
+    Animated.parallel([
+      Animated.spring(anim, {
+        toValue: state.index,
+        friction: 11,
+        tension: 120,
+        useNativeDriver: false,
+      }),
+      Animated.sequence([
+        Animated.timing(travel, {
+          toValue: 1,
+          duration: 180,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: false,
+        }),
+        Animated.timing(travel, {
+          toValue: 0,
+          duration: 240,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: false,
+        }),
+      ]),
+    ]).start();
+  }, [state.index]);
+
+  const sidePad = 12;
+  const outerWidth = width - 40; // left/right 20
+  const innerWidth = outerWidth - sidePad * 2;
+
+  const count = state.routes.length;
+  const itemWidth = innerWidth / count;
+
+  const translateX = anim.interpolate({
+    inputRange: [0, count - 1],
+    outputRange: [0, itemWidth * (count - 1)],
+  });
+
+  const stretchX = travel.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 1.12],
+  });
+
+  const stretchY = travel.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 0.96],
+  });
+
+  const glow = travel.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.55, 1],
+  });
+
+
+  return (
+    <View style={styles.fluidTabWrap}>
+      <View style={styles.fluidTabInner}>
+        {/* Bloom glow behind pill */}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.fluidHighlightGlow,
+            {
+              width: itemWidth,
+              opacity: glow,
+              transform: [{ translateX }, { scaleX: stretchX }, { scaleY: stretchY }],
+            },
+          ]}
+        />
+
+        {/* Pill itself */}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.fluidHighlight,
+            {
+              width: itemWidth,
+              transform: [{ translateX }, { scaleX: stretchX }, { scaleY: stretchY }],
+            },
+          ]}
+        />
+
+        {state.routes.map((route, index) => {
+          const isFocused = state.index === index;
+          const { options } = descriptors[route.key];
+
+          const label = options.tabBarLabel ?? options.title ?? route.name;
+
+          const onPress = () => {
+            const event = navigation.emit({
+              type: "tabPress",
+              target: route.key,
+              canPreventDefault: true,
+            });
+            if (!isFocused && !event.defaultPrevented) navigation.navigate(route.name);
+          };
+
+          let icon = "🏠";
+          if (route.name === "Briefing") icon = "📋";
+          else if (route.name === "Calendar") icon = "📅";
+          else if (route.name === "Settings") icon = "⚙️";
+
+          return (
+            <TouchableOpacity
+              key={route.key}
+              onPress={onPress}
+              activeOpacity={0.75}
+              style={[styles.fluidTabItem, { width: itemWidth }]}
+            >
+              <View style={styles.fluidIconPill}>
+                <Text style={styles.fluidIcon}>{icon}</Text>
+              </View>
+              <Text style={[styles.fluidLabel, isFocused && styles.fluidLabelActive]}>
+                {label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 
 export default function App() {
   const [settings, setSettings] = useState(null);
@@ -916,72 +1071,18 @@ export default function App() {
     return <LoginScreen onSuccess={(s) => setSession(s)} />;
   }
 
+
   if (!settings) return null;
 
 
   return (
     <NavigationContainer>
+     
       <Tab.Navigator
-        screenOptions={({ route }) => ({
-          headerShown: false,
-          tabBarIcon: ({ focused }) => {
-            let icon = "🏠";
-            if (route.name === "Briefing") icon = "📋";
-            else if (route.name === "Calendar") icon = "📅";
-            else if (route.name === "Settings") icon = "⚙️";
-            return (
-              <View style={{ 
-                alignItems: 'center', 
-                justifyContent: 'center',
-                width: 44,
-                height: 44,
-                borderRadius: 22,
-                backgroundColor: focused ? 'rgba(0, 201, 255, 0.15)' : 'transparent',
-              }}>
-                <Text style={{ fontSize: 22 }}>{icon}</Text>
-              </View>
-            );
-          },
-          tabBarActiveTintColor: "#00d4ff",
-          tabBarInactiveTintColor: "#6a8a99",
-          tabBarStyle: {
-            position: "absolute",
-            left: 20,
-            right: 20,
-            bottom: 16,
-            height: 70,
-            backgroundColor: "rgba(10, 18, 22, 0.85)",
-            borderTopColor: "transparent",
-            borderRadius: 24,
-            paddingVertical: 8,
-            paddingHorizontal: 12,
-            borderWidth: 1,
-            borderColor: "rgba(0, 201, 255, 0.1)",
-            ...(Platform.OS === 'web' ? {
-              backdropFilter: 'blur(20px)',
-              boxShadow: '0 8px 32px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0, 201, 255, 0.05)',
-            } : {
-              elevation: 16,
-              shadowColor: "#000",
-              shadowOpacity: 0.4,
-              shadowRadius: 16,
-              shadowOffset: { width: 0, height: 8 },
-            }),
-          },
-          tabBarItemStyle: {
-            marginHorizontal: 8,
-            borderRadius: 16,
-            paddingVertical: 4,
-          },
-          tabBarLabelStyle: { 
-            fontSize: 12, 
-            fontWeight: "600",
-            marginTop: -4,
-          },
-          tabBarPressColor: "#05242b",
-          tabBarPressOpacity: 0.7,
-        })}
+        tabBar={(props) => <FluidTabBar {...props} />}
+        screenOptions={{ headerShown: false }}
       >
+
         <Tab.Screen name="Home">
           {() => <Home settings={settings} />}
         </Tab.Screen>
@@ -992,7 +1093,13 @@ export default function App() {
           {() => <CalendarScreen />}
         </Tab.Screen>
         <Tab.Screen name="Settings">
-          {() => <Settings settings={settings} setSettings={setSettings} />}
+          {() => (
+            <Settings
+              settings={settings}
+              setSettings={setSettings}
+              onLogout={() => setSession(null)}
+            />
+          )}
         </Tab.Screen>
       </Tab.Navigator>
     </NavigationContainer>
@@ -1572,7 +1679,91 @@ const styles = StyleSheet.create({
   refreshBtnText: {
     color: "#00d4ff",
     fontSize: 20,
+  
   },
+  fluidTabWrap: {
+    position: "absolute",
+    left: 20,
+    right: 20,
+    bottom: 18,
+  },
+  fluidTabInner: {
+    height: 60,
+    borderRadius: 24,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: "rgba(10, 18, 22, 0.85)",
+    borderWidth: 1,
+    borderColor: "rgba(0, 201, 255, 0.1)",
+    flexDirection: "row",
+    alignItems: "center",
+    overflow: "hidden",
+    ...(Platform.OS === "web"
+      ? {
+          backdropFilter: "blur(20px)",
+          boxShadow:
+            "0 8px 32px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0, 201, 255, 0.05)",
+        }
+      : {
+          elevation: 16,
+          shadowColor: "#000",
+          shadowOpacity: 0.4,
+          shadowRadius: 16,
+          shadowOffset: { width: 0, height: 8 },
+        }),
+  },
+
+  // pill should be tall enough for icon+label, so DON'T squeeze it with top/bottom
+  fluidHighlightGlow: {
+    position: "absolute",
+    left: 12,
+    top: "50%",
+    height: 50,
+    marginTop: -25,
+    borderRadius: 20,
+    backgroundColor: "rgba(0, 201, 255, 0.22)",
+    shadowColor: "#00d4ff",
+    shadowOpacity: 0.55,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 10,
+  },
+  fluidHighlight: {
+    position: "absolute",
+    left: 12,
+    top: "50%",
+    height: 50,
+    marginTop: -25,
+    borderRadius: 20,
+    backgroundColor: "rgba(0, 201, 255, 0.15)",
+    borderWidth: 1,
+    borderColor: "rgba(0, 201, 255, 0.16)",
+  },
+
+  fluidTabItem: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  fluidIconPill: {
+    width: 40,
+    height: 40,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 0,
+    transform: [{ translateY: -1 }],
+    },
+  fluidIcon: { fontSize: 20 },
+
+  fluidLabel: {
+    fontSize: 12,
+    fontWeight: "600",
+    marginTop: -8,     // pull label closer into pill
+    marginBottom: 8,
+    color: "#6a8a99",
+  },
+  fluidLabelActive: { color: "#00d4ff" },
+
 });
 
 
