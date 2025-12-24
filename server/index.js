@@ -6,7 +6,7 @@ import crypto from "crypto";
 import OpenAI from "openai";
 import { execFile } from "child_process";
 import { promisify } from "util";
-import { getTodayEvents, getUpcomingEvents } from './calendar.js';
+import { getTodayEvents, getUpcomingEvents, createCalendarEvent } from './calendar.js';
 
 console.log("starting MyPA backend...");
 
@@ -253,8 +253,15 @@ app.post("/voice", upload.single("audio"), async (req, res) => {
         `
             : `
         You are MyPA AI, a real personal assistant for everyday life.
+        Today's date is: ${new Date().toISOString().split('T')[0]}
 
         Your job is to help the user think, decide, remember, and take action.
+
+        CALENDAR INTEGRATION:
+        When the user asks to add, schedule, or create a calendar event, respond with ONLY a JSON object (no other text) in this exact format:
+        {"action":"create_event","title":"Event Title","date":"YYYY-MM-DD","time":"HH:MM","duration":60}
+        
+        Calculate actual dates for "tomorrow", "next Monday", etc. Use 24-hour format for time.
 
         You speak like a calm, intelligent, helpful human assistant — never robotic, never verbose, never overly formal.
 
@@ -282,8 +289,37 @@ app.post("/voice", upload.single("audio"), async (req, res) => {
         });
       });
 
-      const reply = chat.choices?.[0]?.message?.content || "";
+      let reply = chat.choices?.[0]?.message?.content || "";
       console.log("Reply length:", reply.length);
+
+      // Check if GPT responded with a calendar action
+      let calendarResult = null;
+      try {
+        const trimmedReply = reply.trim();
+        if (trimmedReply.startsWith('{') && trimmedReply.includes('"action"')) {
+          const actionData = JSON.parse(trimmedReply);
+          if (actionData.action === 'create_event') {
+            console.log("Creating calendar event:", actionData);
+            const startDateTime = new Date(`${actionData.date}T${actionData.time}:00`);
+            const endDateTime = new Date(startDateTime.getTime() + (actionData.duration || 60) * 60000);
+            
+            calendarResult = await createCalendarEvent({
+              title: actionData.title,
+              startTime: startDateTime.toISOString(),
+              endTime: endDateTime.toISOString(),
+              description: actionData.description || '',
+            });
+            console.log("Calendar event created:", calendarResult);
+            
+            // Replace the JSON with a friendly confirmation
+            reply = outLang === "ar" 
+              ? `تم إضافة "${actionData.title}" للتقويم في ${actionData.date} الساعة ${actionData.time}`
+              : `Done! I've added "${actionData.title}" to your calendar on ${actionData.date} at ${actionData.time}.`;
+          }
+        }
+      } catch (parseErr) {
+        console.log("Not a calendar action or parse error:", parseErr.message);
+      }
 
       // Generate speech for reply
       console.log("Generating speech for reply...");

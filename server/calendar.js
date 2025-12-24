@@ -113,3 +113,32 @@ function formatEventDate(eventTime) {
   const date = new Date(dateStr);
   return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 }
+
+export async function createCalendarEvent({ title, startTime, endTime, description, location }) {
+  const calendar = await getGoogleCalendarClient();
+  
+  const event = {
+    summary: title,
+    description: description || '',
+    location: location || '',
+    start: {
+      dateTime: startTime,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    },
+    end: {
+      dateTime: endTime,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    },
+  };
+  
+  const response = await calendar.events.insert({
+    calendarId: 'primary',
+    resource: event,
+  });
+  
+  return {
+    id: response.data.id,
+    title: response.data.summary,
+    link: response.data.htmlLink,
+  };
+}

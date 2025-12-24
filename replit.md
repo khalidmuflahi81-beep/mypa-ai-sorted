@@ -44,6 +44,7 @@ Two workflows run simultaneously:
 - **Siri-like Animation**: Rotating orbits with cyan core and glowing colored dots
 - **Briefing Tab**: Daily notes and task management with checkboxes
 - **Calendar Tab**: Google Calendar integration showing today's events and upcoming week
+- **Voice Calendar Creation**: Say "Add a meeting tomorrow at 3pm" to create events via voice
 - **3 Natural Voices**: nova, alloy, shimmer (tts-1-hd model)
 - **Language Modes**: Auto-detect, English, Arabic
 - **Futuristic Logo**: Text-based "mypa ai" with Orbitron font and glowing cyan
