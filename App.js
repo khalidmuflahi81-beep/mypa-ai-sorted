@@ -710,11 +710,42 @@ function Briefing() {
 function CalendarScreen() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const [events, setEvents] = useState([]);
+  const [todayEvents, setTodayEvents] = useState([]);
+  const [upcomingEvents, setUpcomingEvents] = useState([]);
   const [connected, setConnected] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const today = new Date();
   const dateStr = today.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+
+  const fetchEvents = async () => {
+    setLoading(true);
+    try {
+      const [todayRes, upcomingRes] = await Promise.all([
+        fetch(`${BACKEND_BASE}/calendar/today`).then(r => r.json()),
+        fetch(`${BACKEND_BASE}/calendar/upcoming?days=7`).then(r => r.json()),
+      ]);
+      
+      if (todayRes.success) {
+        setTodayEvents(todayRes.events);
+        setConnected(true);
+      } else {
+        setConnected(false);
+      }
+      
+      if (upcomingRes.success) {
+        setUpcomingEvents(upcomingRes.events);
+      }
+    } catch (err) {
+      console.log("Calendar fetch error:", err);
+      setConnected(false);
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchEvents();
+  }, []);
 
   return (
     <View style={{ flex: 1, backgroundColor: "#0a0e12" }}>
@@ -727,18 +758,23 @@ function CalendarScreen() {
 
         <View style={styles.settingsCard}>
           <Text style={styles.sectionHeader}>Today's Schedule</Text>
-          {!connected ? (
+          {loading ? (
             <View style={styles.connectCalendarBox}>
-              <Text style={styles.connectCalendarText}>Connect your Google Calendar to see your events here</Text>
-              <Pressable style={styles.connectBtn}>
-                <Text style={styles.connectBtnText}>Connect Google Calendar</Text>
+              <ActivityIndicator size="large" color="#00d4ff" />
+              <Text style={[styles.emptyText, { marginTop: 12 }]}>Loading calendar...</Text>
+            </View>
+          ) : !connected ? (
+            <View style={styles.connectCalendarBox}>
+              <Text style={styles.connectCalendarText}>Calendar connected! Refresh to see your events.</Text>
+              <Pressable style={styles.connectBtn} onPress={fetchEvents}>
+                <Text style={styles.connectBtnText}>Refresh Calendar</Text>
               </Pressable>
             </View>
           ) : (
-            events.length === 0 ? (
+            todayEvents.length === 0 ? (
               <Text style={styles.emptyText}>No events scheduled for today</Text>
             ) : (
-              events.map((event, idx) => (
+              todayEvents.map((event, idx) => (
                 <View key={idx} style={styles.eventItem}>
                   <View style={styles.eventTime}>
                     <Text style={styles.eventTimeText}>{event.time}</Text>
@@ -754,8 +790,28 @@ function CalendarScreen() {
         </View>
 
         <View style={styles.settingsCard}>
-          <Text style={styles.sectionHeader}>Upcoming Week</Text>
-          <Text style={styles.emptyText}>Calendar integration coming soon...</Text>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionHeader}>Upcoming Week</Text>
+            <Pressable onPress={fetchEvents} style={styles.refreshBtn}>
+              <Text style={styles.refreshBtnText}>↻</Text>
+            </Pressable>
+          </View>
+          {connected && upcomingEvents.length > 0 ? (
+            upcomingEvents.map((event, idx) => (
+              <View key={idx} style={styles.eventItem}>
+                <View style={styles.eventTime}>
+                  <Text style={styles.eventDateText}>{event.date}</Text>
+                  <Text style={styles.eventTimeText}>{event.time}</Text>
+                </View>
+                <View style={styles.eventDetails}>
+                  <Text style={styles.eventTitle}>{event.title}</Text>
+                  {event.location && <Text style={styles.eventLocation}>{event.location}</Text>}
+                </View>
+              </View>
+            ))
+          ) : (
+            <Text style={styles.emptyText}>{connected ? "No upcoming events this week" : "Connect calendar to see events"}</Text>
+          )}
         </View>
       </ScrollView>
     </View>
@@ -1484,6 +1540,30 @@ const styles = StyleSheet.create({
     color: "#6a8a99",
     fontSize: 13,
     marginTop: 4,
+  },
+  eventDateText: {
+    color: "#00d4ff",
+    fontSize: 11,
+    fontWeight: "500",
+    marginBottom: 2,
+  },
+  sectionHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 16,
+  },
+  refreshBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "rgba(0, 212, 255, 0.2)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  refreshBtnText: {
+    color: "#00d4ff",
+    fontSize: 20,
   },
 });
 

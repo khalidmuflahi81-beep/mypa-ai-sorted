@@ -6,6 +6,7 @@ import crypto from "crypto";
 import OpenAI from "openai";
 import { execFile } from "child_process";
 import { promisify } from "util";
+import { getTodayEvents, getUpcomingEvents } from './calendar.js';
 
 console.log("starting MyPA backend...");
 
@@ -289,11 +290,11 @@ app.post("/voice", upload.single("audio"), async (req, res) => {
 
       // Select voice based on language and user preference
       // Pick a voice
-      const validVoices = ["nova", "alloy", "aria", "verse"];
+      const validVoices = ["nova", "alloy", "shimmer"];
 
       let voiceChoice;
       if (voice === "auto") {
-        voiceChoice = outLang === "ar" ? "nova" : "alloy" : "aria" : "verse";
+        voiceChoice = outLang === "ar" ? "nova" : "alloy";
       } else if (validVoices.includes(voice)) {
         voiceChoice = voice;
       } else {
@@ -342,6 +343,28 @@ app.post("/voice", upload.single("audio"), async (req, res) => {
       } catch {}
     }
   })();
+});
+
+// Calendar API endpoints
+app.get("/calendar/today", async (req, res) => {
+  try {
+    const events = await getTodayEvents();
+    res.json({ success: true, events });
+  } catch (err) {
+    console.error("Calendar error:", err.message);
+    res.json({ success: false, error: err.message, connected: false });
+  }
+});
+
+app.get("/calendar/upcoming", async (req, res) => {
+  try {
+    const days = parseInt(req.query.days) || 7;
+    const events = await getUpcomingEvents(days);
+    res.json({ success: true, events });
+  } catch (err) {
+    console.error("Calendar error:", err.message);
+    res.json({ success: false, error: err.message, connected: false });
+  }
 });
 
 // Start server
