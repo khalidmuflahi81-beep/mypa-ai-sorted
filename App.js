@@ -607,6 +607,161 @@ function Home({ settings }) {
   );
 }
 
+/* ---------------- BRIEFING ---------------- */
+
+const NOTES_STORAGE_KEY = "mypa_notes";
+const TASKS_STORAGE_KEY = "mypa_tasks";
+
+function Briefing() {
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const [notes, setNotes] = useState("");
+  const [tasks, setTasks] = useState([]);
+  const [newTask, setNewTask] = useState("");
+
+  useEffect(() => {
+    AsyncStorage.getItem(NOTES_STORAGE_KEY).then(val => val && setNotes(val));
+    AsyncStorage.getItem(TASKS_STORAGE_KEY).then(val => val && setTasks(JSON.parse(val)));
+  }, []);
+
+  const saveNotes = async (text) => {
+    setNotes(text);
+    await AsyncStorage.setItem(NOTES_STORAGE_KEY, text);
+  };
+
+  const addTask = async () => {
+    if (!newTask.trim()) return;
+    const updated = [...tasks, { id: Date.now().toString(), text: newTask, done: false }];
+    setTasks(updated);
+    setNewTask("");
+    await AsyncStorage.setItem(TASKS_STORAGE_KEY, JSON.stringify(updated));
+  };
+
+  const toggleTask = async (id) => {
+    const updated = tasks.map(t => t.id === id ? { ...t, done: !t.done } : t);
+    setTasks(updated);
+    await AsyncStorage.setItem(TASKS_STORAGE_KEY, JSON.stringify(updated));
+  };
+
+  const deleteTask = async (id) => {
+    const updated = tasks.filter(t => t.id !== id);
+    setTasks(updated);
+    await AsyncStorage.setItem(TASKS_STORAGE_KEY, JSON.stringify(updated));
+  };
+
+  const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+
+  return (
+    <View style={{ flex: 1, backgroundColor: "#0a0e12" }}>
+      <View style={StyleSheet.absoluteFill}>
+        <SkiaBackground width={width} height={height} isRecording={false} isProcessing={false} />
+      </View>
+      <ScrollView contentContainerStyle={[styles.settingsContainer, { paddingBottom: 140, paddingTop: insets.top + 20 }]}>
+        <Text style={styles.title}>Daily Briefing</Text>
+        <Text style={styles.settingsSubtitle}>{today}</Text>
+
+        <View style={styles.settingsCard}>
+          <Text style={styles.sectionHeader}>Today's Tasks</Text>
+          <View style={styles.taskInputRow}>
+            <View style={styles.taskInput}>
+              <Text
+                style={styles.taskInputText}
+                contentEditable={isWeb}
+                suppressContentEditableWarning
+                onInput={(e) => setNewTask(e.target?.innerText || "")}
+              >{newTask}</Text>
+            </View>
+            <Pressable style={styles.addTaskBtn} onPress={addTask}>
+              <Text style={styles.addTaskBtnText}>+</Text>
+            </Pressable>
+          </View>
+          {tasks.map(task => (
+            <View key={task.id} style={styles.taskItem}>
+              <Pressable onPress={() => toggleTask(task.id)} style={styles.taskCheckbox}>
+                <Text style={{ color: task.done ? "#00d4ff" : "#6a8a99" }}>{task.done ? "✓" : "○"}</Text>
+              </Pressable>
+              <Text style={[styles.taskText, task.done && styles.taskTextDone]}>{task.text}</Text>
+              <Pressable onPress={() => deleteTask(task.id)} style={styles.taskDelete}>
+                <Text style={{ color: "#ff6b6b" }}>✕</Text>
+              </Pressable>
+            </View>
+          ))}
+          {tasks.length === 0 && <Text style={styles.emptyText}>No tasks yet. Add one above!</Text>}
+        </View>
+
+        <View style={styles.settingsCard}>
+          <Text style={styles.sectionHeader}>Quick Notes</Text>
+          <View style={styles.notesContainer}>
+            <Text
+              style={styles.notesInput}
+              contentEditable={isWeb}
+              suppressContentEditableWarning
+              onInput={(e) => saveNotes(e.target?.innerText || "")}
+            >{notes || "Tap to add notes..."}</Text>
+          </View>
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+/* ---------------- CALENDAR ---------------- */
+
+function CalendarScreen() {
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const [events, setEvents] = useState([]);
+  const [connected, setConnected] = useState(false);
+
+  const today = new Date();
+  const dateStr = today.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+
+  return (
+    <View style={{ flex: 1, backgroundColor: "#0a0e12" }}>
+      <View style={StyleSheet.absoluteFill}>
+        <SkiaBackground width={width} height={height} isRecording={false} isProcessing={false} />
+      </View>
+      <ScrollView contentContainerStyle={[styles.settingsContainer, { paddingBottom: 140, paddingTop: insets.top + 20 }]}>
+        <Text style={styles.title}>Calendar</Text>
+        <Text style={styles.settingsSubtitle}>{dateStr}</Text>
+
+        <View style={styles.settingsCard}>
+          <Text style={styles.sectionHeader}>Today's Schedule</Text>
+          {!connected ? (
+            <View style={styles.connectCalendarBox}>
+              <Text style={styles.connectCalendarText}>Connect your Google Calendar to see your events here</Text>
+              <Pressable style={styles.connectBtn}>
+                <Text style={styles.connectBtnText}>Connect Google Calendar</Text>
+              </Pressable>
+            </View>
+          ) : (
+            events.length === 0 ? (
+              <Text style={styles.emptyText}>No events scheduled for today</Text>
+            ) : (
+              events.map((event, idx) => (
+                <View key={idx} style={styles.eventItem}>
+                  <View style={styles.eventTime}>
+                    <Text style={styles.eventTimeText}>{event.time}</Text>
+                  </View>
+                  <View style={styles.eventDetails}>
+                    <Text style={styles.eventTitle}>{event.title}</Text>
+                    {event.location && <Text style={styles.eventLocation}>{event.location}</Text>}
+                  </View>
+                </View>
+              ))
+            )
+          )}
+        </View>
+
+        <View style={styles.settingsCard}>
+          <Text style={styles.sectionHeader}>Upcoming Week</Text>
+          <Text style={styles.emptyText}>Calendar integration coming soon...</Text>
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
 /* ---------------- SETTINGS ---------------- */
 
 function Settings({ settings, setSettings }) {
@@ -706,7 +861,10 @@ export default function App() {
         screenOptions={({ route }) => ({
           headerShown: false,
           tabBarIcon: ({ focused }) => {
-            const icon = route.name === "Home" ? "🏠" : "⚙️";
+            let icon = "🏠";
+            if (route.name === "Briefing") icon = "📋";
+            else if (route.name === "Calendar") icon = "📅";
+            else if (route.name === "Settings") icon = "⚙️";
             return (
               <View style={{ 
                 alignItems: 'center', 
@@ -762,6 +920,12 @@ export default function App() {
       >
         <Tab.Screen name="Home">
           {() => <Home settings={settings} />}
+        </Tab.Screen>
+        <Tab.Screen name="Briefing">
+          {() => <Briefing />}
+        </Tab.Screen>
+        <Tab.Screen name="Calendar">
+          {() => <CalendarScreen />}
         </Tab.Screen>
         <Tab.Screen name="Settings">
           {() => <Settings settings={settings} setSettings={setSettings} />}
@@ -1189,6 +1353,137 @@ const styles = StyleSheet.create({
     color: "#6a8a99",
     marginBottom: 16,
     lineHeight: 20,
+  },
+
+  taskInputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 16,
+    gap: 12,
+  },
+  taskInput: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.3)",
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: "rgba(0, 212, 255, 0.2)",
+  },
+  taskInputText: {
+    color: "#ffffff",
+    fontSize: 15,
+    minHeight: 20,
+  },
+  addTaskBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(0, 212, 255, 0.3)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  addTaskBtnText: {
+    color: "#00d4ff",
+    fontSize: 24,
+    fontWeight: "600",
+  },
+  taskItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(255, 255, 255, 0.1)",
+  },
+  taskCheckbox: {
+    width: 28,
+    height: 28,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  taskText: {
+    flex: 1,
+    color: "#ffffff",
+    fontSize: 15,
+    marginLeft: 8,
+  },
+  taskTextDone: {
+    textDecorationLine: "line-through",
+    color: "#6a8a99",
+  },
+  taskDelete: {
+    padding: 8,
+  },
+  emptyText: {
+    color: "rgba(255, 255, 255, 0.5)",
+    fontSize: 14,
+    textAlign: "center",
+    paddingVertical: 20,
+  },
+  notesContainer: {
+    backgroundColor: "rgba(0, 0, 0, 0.3)",
+    borderRadius: 12,
+    padding: 16,
+    minHeight: 120,
+    borderWidth: 1,
+    borderColor: "rgba(0, 212, 255, 0.2)",
+  },
+  notesInput: {
+    color: "#ffffff",
+    fontSize: 15,
+    lineHeight: 22,
+  },
+
+  connectCalendarBox: {
+    alignItems: "center",
+    paddingVertical: 24,
+  },
+  connectCalendarText: {
+    color: "rgba(255, 255, 255, 0.6)",
+    fontSize: 14,
+    textAlign: "center",
+    marginBottom: 16,
+    lineHeight: 20,
+  },
+  connectBtn: {
+    backgroundColor: "rgba(0, 212, 255, 0.2)",
+    paddingHorizontal: 24,
+    paddingVertical: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "rgba(0, 212, 255, 0.4)",
+  },
+  connectBtnText: {
+    color: "#00d4ff",
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  eventItem: {
+    flexDirection: "row",
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(255, 255, 255, 0.1)",
+  },
+  eventTime: {
+    width: 70,
+  },
+  eventTimeText: {
+    color: "#00d4ff",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  eventDetails: {
+    flex: 1,
+  },
+  eventTitle: {
+    color: "#ffffff",
+    fontSize: 15,
+    fontWeight: "500",
+  },
+  eventLocation: {
+    color: "#6a8a99",
+    fontSize: 13,
+    marginTop: 4,
   },
 });
 
