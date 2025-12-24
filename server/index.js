@@ -222,9 +222,9 @@ app.post("/voice", upload.single("audio"), async (req, res) => {
           model: "whisper-1",
         });
       });
+      console.log("TRANSCRIPT:", transcript);
 
       const transcript = transcription.text || "";
-      console.log("TRANSCRIPT:", transcript);
       function detectLangFromText(text) {
         // Arabic Unicode characters
         const arabicRegex = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
@@ -268,7 +268,7 @@ app.post("/voice", upload.single("audio"), async (req, res) => {
         When the user asks to add, schedule, or create a calendar event, respond with ONLY a JSON object (no other text) in this exact format:
         {"action":"create_event","title":"Event Title","date":"YYYY-MM-DD","time":"HH:MM","duration":60}
         
-        Calculate actual dates for "tomorrow", "next Monday", etc. Use 24-hour format for time.
+        Calculate actual dates for "tomorrow", "next Monday", etc. Use 24-hour format for time bt when you talk back, talk in 12 hour format with the use of am/pm.
 
         You speak like a calm, intelligent, helpful human assistant — never robotic, never verbose, never overly formal.
 
@@ -378,11 +378,22 @@ app.post("/voice", upload.single("audio"), async (req, res) => {
 
           console.log("Calendar event created:", calendarResult);
 
-          // Replace reply with confirmation that includes the event link (proof)
+          // Replace the entire reply with a clean confirmation (no JSON, no links)
+          const eventTitle = actionData.title;
+          const eventDate = actionData.date;
+          const eventTime = actionData.time;
+          
+          // Convert 24h time to 12h format for speech
+          const [hours, mins] = eventTime.split(':');
+          const h = parseInt(hours, 10);
+          const ampm = h >= 12 ? 'PM' : 'AM';
+          const h12 = h % 12 || 12;
+          const friendlyTime = `${h12}:${mins} ${ampm}`;
+          
           reply =
             outLang === "ar"
-              ? `تمت الإضافة ✅ "${actionData.title}" بتاريخ ${actionData.date} الساعة ${actionData.time}\nالرابط: ${calendarResult.link}`
-              : `Added ✅ "${actionData.title}" on ${actionData.date} at ${actionData.time}.\nLink: ${calendarResult.link}`;
+              ? `تم إضافة "${eventTitle}" إلى التقويم`
+              : `Done! I've added "${eventTitle}" to your calendar for ${eventDate} at ${friendlyTime}.`;
         }
       } catch (err) {
         console.error("Calendar create_event failed:", err.message);
@@ -413,14 +424,16 @@ app.post("/voice", upload.single("audio"), async (req, res) => {
       const audioFilename = `${jobId}.mp3`;
       const audioPath = `${audioDir}/${audioFilename}`;
 
+      // Generate speech
       const speechStream = await withRetry(async () => {
-        return await openai.audio.speech.create({
+        return await 
+openai.audio.speech.create({
           model: "tts-1-hd",
           voice: voiceChoice,
           input: reply,
         });
       });
-
+    
       const buffer = await speechStream.arrayBuffer();
       fs.writeFileSync(audioPath, Buffer.from(buffer));
       console.log("Speech generated:", audioPath);

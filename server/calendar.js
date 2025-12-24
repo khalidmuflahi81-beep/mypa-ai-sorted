@@ -139,6 +139,5 @@ export async function createCalendarEvent({ title, startTime, endTime, descripti
   return {
     id: response.data.id,
     title: response.data.summary,
-    link: response.data.htmlLink,
   };
 }
