@@ -4,16 +4,27 @@
 A React Native/Expo voice assistant application designed as a real-life Jarvis/life organizer. Features continuous voice conversations with AI, a Siri-like orbital animation that reacts to voice, daily briefing with notes and tasks, and Google Calendar integration.
 
 ## Project Structure
-- `App.js` - Main application with 4-tab navigation (Home, Briefing, Calendar, Settings)
-- `SiriOrbital.js` - Animated orbital interface component (Siri-like)
-- `SkiaBackground.js` - Animated background using Skia (native)
-- `SkiaBackground.web.js` - Web-compatible animated background using CSS
+
+### Frontend (src/)
+- `src/App.js` - Main application with 4-tab navigation (Home, Briefing, Calendar, Settings)
+- `src/components/SiriOrbital.js` - Animated orbital interface component (Siri-like)
+- `src/components/SkiaBackground.js` - Animated background using Skia (native)
+- `src/components/SkiaBackground.web.js` - Web-compatible animated background using CSS
+
+### Backend (server/)
 - `server/index.js` - Express.js backend with OpenAI integration
 - `server/calendar.js` - Google Calendar API integration
+
+### Config & Entry
 - `index.js` - Entry point that registers the root component
 - `metro.config.js` - Metro bundler configuration
 - `app.json` - Expo configuration
+- `package.json` - Dependencies
+
+### Assets & Generated
 - `assets/` - Images and icons
+- `audio/` - Generated audio responses (gitignored)
+- `uploads/` - Uploaded voice recordings (gitignored)
 
 ## Technology Stack
 - **Framework**: React Native with Expo SDK 54
