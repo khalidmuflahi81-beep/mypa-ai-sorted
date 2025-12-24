@@ -1,3 +1,5 @@
+import React, { useState } from "react";
+import LoginScreen from "./LoginScreen";
 import express from "express";
 import cors from "cors";
 import multer from "multer";
@@ -234,7 +236,16 @@ app.post("/voice", upload.single("audio"), async (req, res) => {
 
       if (langMode === "en") outLang = "en";
       else if (langMode === "ar") outLang = "ar";
-      else outLang = detectLangFromText(transcript); // auto
+      else {
+        const detected = detectLangFromText(transcript);
+ // Only allow Arabic or English in auto mode
+        if (detected === "ar") {
+          outLang = "ar";
+        } else {
+          outLang = "en"; // default to English for everything else
+        }
+      }
+
 
       console.log("Transcript length:", transcript.length);
 
