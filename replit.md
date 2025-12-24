@@ -1,71 +1,73 @@
 # MyPA AI - Voice Assistant App
 
 ## Overview
-A React Native/Expo voice assistant application that allows users to interact with an AI through voice. The app features a beautiful animated background with Skia graphics on native platforms and CSS gradients on web.
+A React Native/Expo voice assistant application designed as a real-life Jarvis/life organizer. Features continuous voice conversations with AI, a Siri-like orbital animation that reacts to voice, daily briefing with notes and tasks, and Google Calendar integration.
 
 ## Project Structure
-- `App.js` - Main application component with navigation, voice recording, and settings
-- `SkiaBackground.js` - Animated background component using Skia (for native)
+- `App.js` - Main application with 4-tab navigation (Home, Briefing, Calendar, Settings)
+- `SiriOrbital.js` - Animated orbital interface component (Siri-like)
+- `SkiaBackground.js` - Animated background using Skia (native)
 - `SkiaBackground.web.js` - Web-compatible animated background using CSS
+- `server/index.js` - Express.js backend with OpenAI integration
+- `server/calendar.js` - Google Calendar API integration
 - `index.js` - Entry point that registers the root component
 - `metro.config.js` - Metro bundler configuration
 - `app.json` - Expo configuration
 - `assets/` - Images and icons
-- `server/index.js` - Express.js backend with OpenAI integration
 
 ## Technology Stack
 - **Framework**: React Native with Expo SDK 54
 - **Navigation**: React Navigation with bottom tabs
 - **Graphics**: Shopify React Native Skia (native) / CSS (web)
-- **Storage**: AsyncStorage for settings persistence
+- **Storage**: AsyncStorage for settings and notes/tasks persistence
 - **Audio**: Web Audio API (web) / expo-av (native)
-- **Backend**: Express.js with OpenAI (Whisper, GPT-4o-mini, TTS-1-HD)
+- **Backend**: Express.js with OpenAI (Whisper, GPT-5.2-pro, TTS-1-HD)
+- **Calendar**: Google Calendar API via googleapis
 
 ## Running the App
 Two workflows run simultaneously:
 1. **Expo Web** (port 5000): `npx expo start --web --port 5000 --host lan`
 2. **Backend API** (port 3000): `node server/index.js`
 
-## Backend Integration
-The backend is now integrated locally and runs on port 3000. It provides:
-- `/voice` - POST endpoint for audio transcription and AI response
-- `/job/:id` - GET endpoint to poll job status
-- `/audio` - Static file serving for generated audio responses
+## Backend API Endpoints
+- `/voice` - POST: Audio transcription and AI response generation
+- `/job/:id` - GET: Poll job status for async processing
+- `/audio` - Static: Serve generated audio files
+- `/calendar/today` - GET: Fetch today's calendar events
+- `/calendar/upcoming?days=N` - GET: Fetch upcoming N days of events
 
-**Required Secret**: `OPENAI_API_KEY` - Used for Whisper transcription, GPT-4o-mini chat, and TTS-1-HD speech synthesis.
+## Required Secrets
+- `OPENAI_API_KEY` - For Whisper transcription, GPT chat, and TTS synthesis
 
 ## Features
-- Voice recording with tap-to-speak interface
-- Multiple voice options (nova, shimmer, echo, onyx, fable, alloy, ash, sage, coral)
-- Language mode selection (Auto, English, Arabic)
-- Animated waveform visualization
-- Beautiful animated gradient background
-- Settings persistence
+- **Voice Assistant**: Tap orbital to speak, smart voice activity detection (2.5s silence threshold)
+- **Siri-like Animation**: Rotating orbits with cyan core and glowing colored dots
+- **Briefing Tab**: Daily notes and task management with checkboxes
+- **Calendar Tab**: Google Calendar integration showing today's events and upcoming week
+- **3 Natural Voices**: nova, alloy, shimmer (tts-1-hd model)
+- **Language Modes**: Auto-detect, English, Arabic
+- **Futuristic Logo**: Text-based "mypa ai" with Orbitron font and glowing cyan
 
 ## UI/UX Design
-The app features a modern, polished design:
-- Glassmorphism-style tab bar with blur effect
-- Gradient microphone button with glow effects
-- Outer ring around mic button that activates during recording
-- Card-based settings layout with subtle transparency
-- Consistent cyan/teal color palette (#00d4ff, #00c9ff)
-- Smooth transitions and hover states on web
-- Status text display during recording/processing
+- Futuristic AI-themed design with dark backgrounds (#0a0e12)
+- Glassmorphism-style tab bar with blur effects
+- Cyan/teal accent color palette (#00d4ff, #00c9ff)
+- Card-based layouts with subtle transparency
+- Smooth transitions and animations
+- Status text showing recording/processing states
 
-## Web Compatibility
-The app has been adapted for web with:
-- Platform detection for audio APIs
-- Web Audio API for recording (MediaRecorder)
-- Native Audio element for playback
-- CSS-based animations as fallback for Skia
-- Web-specific styles (boxShadow, backdropFilter, transitions)
+## Technical Notes
+- Voice activity detection uses SILENCE_THRESHOLD=0.08, SILENCE_DURATION_SEC=2.5
+- Uses isRecordingRef and lastVoiceTimeRef for real-time tracking (50ms intervals)
+- Maximum recording duration: 120 seconds
+- Notes/tasks stored in AsyncStorage with keys: mypa_notes, mypa_tasks
+- Calendar integration uses Replit's google-calendar connector
 
 ## Recent Changes
-- Merged backend Express server into project (server/index.js)
-- Backend runs on port 3000 with OpenAI integration
-- Added web audio support using MediaRecorder API
-- Improved UI with glassmorphism effects
-- Enhanced tab bar with floating pill design
-- Added outer ring effect around microphone button
-- Improved Settings page with card layout
-- Platform-specific styling for optimal experience
+- Added Siri-like orbital animation (SiriOrbital.js)
+- Implemented smart voice activity detection
+- Created futuristic text logo with Orbitron font
+- Reduced voice options to 3 most natural-sounding
+- Added Briefing tab with notes and task management
+- Added Calendar tab with Google Calendar integration
+- Set up /calendar/today and /calendar/upcoming API endpoints
