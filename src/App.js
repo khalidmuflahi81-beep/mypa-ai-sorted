@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import LoginScreen from "./LoginScreen";
-import { View, Text, Pressable, StyleSheet, ScrollView, Animated, Easing, useWindowDimensions, Image, ActivityIndicator, PanResponder, Platform } from "react-native";
+import { View, Text, Pressable, StyleSheet, ScrollView, Animated, Easing, useWindowDimensions, Image, ActivityIndicator, PanResponder, TextInput, Platform, RefreshControl } from "react-native";
 import { NavigationContainer, useNavigation } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import SkiaBackground from "./components/SkiaBackground";
@@ -8,6 +8,8 @@ import SiriOrbital from "./components/SiriOrbital";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { TouchableOpacity } from "react-native";
+
+
 
 
 
@@ -500,8 +502,8 @@ function Home({ settings }) {
         
         <View style={[styles.brandingContainer, { top: insets.top + 20 }]}>
           <View style={styles.logoTextContainer}>
-            <Text style={styles.logoText}>mypa</Text>
-            <Text style={styles.logoTextAi}> ai</Text>
+            <Text style={styles.logoText}>MYPA</Text>
+            <Text style={styles.logoTextAi}> AI</Text>
           </View>
           <Text style={styles.sloganText}>your life on co-pilot</Text>
         </View>
@@ -619,20 +621,126 @@ const TASKS_STORAGE_KEY = "mypa_tasks";
 function Briefing() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const [notes, setNotes] = useState("");
+
+  const [notesPages, setNotesPages] = useState([{ id: Date.now().toString(), text: "" }]);
+  const [activeNoteIndex, setActiveNoteIndex] = useState(0);
+  const notesPagerRef = useRef(null);
   const [tasks, setTasks] = useState([]);
   const [newTask, setNewTask] = useState("");
+  const notesSaveTimer = useRef(null);
 
-  useEffect(() => {
-    AsyncStorage.getItem(NOTES_STORAGE_KEY).then(val => val && setNotes(val));
-    AsyncStorage.getItem(TASKS_STORAGE_KEY).then(val => val && setTasks(JSON.parse(val)));
-  }, []);
+  // ✅ compute AFTER tasks exists
+  const doneCount = tasks.filter(t => t.done).length;
+  const totalCount = tasks.length;
+  const progress = totalCount === 0 ? 0 : doneCount / totalCount;
 
-  const saveNotes = async (text) => {
-    setNotes(text);
-    await AsyncStorage.setItem(NOTES_STORAGE_KEY, text);
+  const clearCompleted = async () => {
+    const updated = tasks.filter(t => !t.done);
+    setTasks(updated);
+    await AsyncStorage.setItem(TASKS_STORAGE_KEY, JSON.stringify(updated));
   };
 
+  const saveNoteText = (index, text) => {
+    setNotesPages(prev => {
+      const copy = [...prev];
+      copy[index] = { ...copy[index], text };
+      return copy;
+    });
+
+    if (notesSaveTimer.current) clearTimeout(notesSaveTimer.current);
+    notesSaveTimer.current = setTimeout(async () => {
+      // save latest version from state (safe approach)
+      setNotesPages(current => {
+        AsyncStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(current));
+        return current;
+      });
+    }, 400);
+  };
+
+  const addNotePage = async () => {
+    const newNote = { id: Date.now().toString(), text: "" };
+    const updated = [...notesPages, newNote];
+    setNotesPages(updated);
+    await AsyncStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(updated));
+
+    // jump to the new note
+    const nextIndex = updated.length - 1;
+    setActiveNoteIndex(nextIndex);
+    requestAnimationFrame(() => {
+      notesPagerRef.current?.scrollTo({ x: nextIndex * (width - 48), animated: true });
+    });
+  };
+
+  const deleteActiveNote = async () => {
+    if (notesPages.length <= 1) {
+      // keep at least one note
+      const updated = [{ id: Date.now().toString(), text: "" }];
+      setNotesPages(updated);
+      setActiveNoteIndex(0);
+      await AsyncStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(updated));
+      return;
+    }
+
+    const updated = notesPages.filter((_, i) => i !== activeNoteIndex);
+    const nextIndex = Math.max(0, activeNoteIndex - 1);
+    setNotesPages(updated);
+    setActiveNoteIndex(nextIndex);
+    await AsyncStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(updated));
+
+    requestAnimationFrame(() => {
+      notesPagerRef.current?.scrollTo({ x: nextIndex * (width - 48), animated: true });
+    });
+  };
+
+
+  useEffect(() => {
+    (async () => {
+      const notesRaw = await AsyncStorage.getItem(NOTES_STORAGE_KEY);
+
+      if (notesRaw) {
+        try {
+          const parsed = JSON.parse(notesRaw);
+
+          // New format: array of notes
+          if (Array.isArray(parsed)) {
+            setNotesPages(parsed.length ? parsed : [{ id: Date.now().toString(), text: "" }]);
+          } else {
+            // Old format: single string (migration)
+            setNotesPages([{ id: Date.now().toString(), text: String(parsed) }]);
+          }
+        } catch (e) {
+          // Old format: plain string (migration)
+          setNotesPages([{ id: Date.now().toString(), text: notesRaw }]);
+        }
+      }
+
+      const tasksVal = await AsyncStorage.getItem(TASKS_STORAGE_KEY);
+      if (tasksVal) {
+        try {
+          setTasks(JSON.parse(tasksVal));
+        } catch (e) {
+          setTasks([]);
+        }
+      }
+    })();
+
+    return () => {
+      if (notesSaveTimer.current) clearTimeout(notesSaveTimer.current);
+    };
+  }, []);
+
+
+
+  // ✅ debounce notes saving
+  const saveNotes = (text) => {
+    setNotes(text);
+ // debounce storage writes
+    if (notesSaveTimer.current) clearTimeout(notesSaveTimer.current);
+    notesSaveTimer.current = setTimeout(() => {
+      AsyncStorage.setItem(NOTES_STORAGE_KEY, text);
+    }, 400);
+  };
+  
   const addTask = async () => {
     if (!newTask.trim()) return;
     const updated = [...tasks, { id: Date.now().toString(), text: newTask, done: false }];
@@ -640,6 +748,8 @@ function Briefing() {
     setNewTask("");
     await AsyncStorage.setItem(TASKS_STORAGE_KEY, JSON.stringify(updated));
   };
+  
+
 
   const toggleTask = async (id) => {
     const updated = tasks.map(t => t.id === id ? { ...t, done: !t.done } : t);
@@ -666,14 +776,33 @@ function Briefing() {
 
         <View style={styles.settingsCard}>
           <Text style={styles.sectionHeader}>Today's Tasks</Text>
+          <View style={styles.taskMetaRow}>
+            <Text style={styles.taskMetaText}>
+              {doneCount}/{totalCount} done
+            </Text>
+
+            {doneCount > 0 && (
+              <Pressable onPress={clearCompleted}>
+                <Text style={styles.clearCompletedText}>Clear completed</Text>
+              </Pressable>
+            )}
+          </View>
+
+          <View style={styles.progressBar}>
+            <View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
+          </View>
+
           <View style={styles.taskInputRow}>
             <View style={styles.taskInput}>
-              <Text
-                style={styles.taskInputText}
-                contentEditable={isWeb}
-                suppressContentEditableWarning
-                onInput={(e) => setNewTask(e.target?.innerText || "")}
-              >{newTask}</Text>
+                <TextInput
+                  style={styles.taskInputText}
+                  value={newTask}
+                  onChangeText={setNewTask}
+                  placeholder="Add a task…"
+                  placeholderTextColor="rgba(255,255,255,0.4)"
+                  returnKeyType="done"
+                  onSubmitEditing={addTask}
+                />
             </View>
             <Pressable style={styles.addTaskBtn} onPress={addTask}>
               <Text style={styles.addTaskBtnText}>+</Text>
@@ -682,11 +811,15 @@ function Briefing() {
           {tasks.map(task => (
             <View key={task.id} style={styles.taskItem}>
               <Pressable onPress={() => toggleTask(task.id)} style={styles.taskCheckbox}>
-                <Text style={{ color: task.done ? "#00d4ff" : "#6a8a99" }}>{task.done ? "✓" : "○"}</Text>
+                <Text style={{ color: task.done ? "#00d4ff" : "rgba(255,255,255,0.5)", fontSize: 16, fontWeight: "700" }}>
+                  {task.done ? "✓" : "○"}
+                </Text>
+
               </Pressable>
               <Text style={[styles.taskText, task.done && styles.taskTextDone]}>{task.text}</Text>
               <Pressable onPress={() => deleteTask(task.id)} style={styles.taskDelete}>
-                <Text style={{ color: "#ff6b6b" }}>✕</Text>
+                <Text style={{ color: "#ff9b9b", fontSize: 16, fontWeight: "700" }}>✕</Text>
+
               </Pressable>
             </View>
           ))}
@@ -694,14 +827,57 @@ function Briefing() {
         </View>
 
         <View style={styles.settingsCard}>
-          <Text style={styles.sectionHeader}>Quick Notes</Text>
-          <View style={styles.notesContainer}>
-            <Text
-              style={styles.notesInput}
-              contentEditable={isWeb}
-              suppressContentEditableWarning
-              onInput={(e) => saveNotes(e.target?.innerText || "")}
-            >{notes || "Tap to add notes..."}</Text>
+          <View style={styles.notesHeaderRow}>
+            <Text style={styles.sectionHeader}>Quick Notes</Text>
+
+            <View style={styles.notesHeaderActions}>
+              <Pressable onPress={deleteActiveNote} style={styles.notesHeaderBtn}>
+                <Text style={styles.notesHeaderBtnText}>Delete</Text>
+              </Pressable>
+              <Pressable onPress={addNotePage} style={styles.notesAddBtn}>
+                <Text style={styles.notesAddBtnText}>+ Note</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <ScrollView
+            ref={notesPagerRef}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            nestedScrollEnabled
+            decelerationRate="fast"
+            snapToInterval={width - 48}
+            snapToAlignment="start"
+            contentContainerStyle={{ paddingRight: 16 }}
+            onMomentumScrollEnd={(e) => {
+              const pageWidth = width - 48;
+              const index = Math.round(e.nativeEvent.contentOffset.x / pageWidth);
+              setActiveNoteIndex(index);
+            }}
+          >
+            {notesPages.map((note, idx) => (
+              <View key={note.id} style={[styles.noteCard, { width: width - 48 }]}>
+                <TextInput
+                  style={styles.noteInput}
+                  value={note.text}
+                  onChangeText={(t) => saveNoteText(idx, t)}
+                  placeholder="Write something…"
+                  placeholderTextColor="rgba(255,255,255,0.35)"
+                  multiline
+                  textAlignVertical="top"
+                />
+              </View>
+            ))}
+          </ScrollView>
+
+          <View style={styles.dotsRow}>
+            {notesPages.map((_, i) => (
+              <View
+                key={i}
+                style={[styles.dot, i === activeNoteIndex && styles.dotActive]}
+              />
+            ))}
           </View>
         </View>
       </ScrollView>
@@ -718,12 +894,17 @@ function CalendarScreen() {
   const [upcomingEvents, setUpcomingEvents] = useState([]);
   const [connected, setConnected] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [tab, setTab] = useState("today"); // today | upcoming
+
+
 
   const today = new Date();
   const dateStr = today.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 
-  const fetchEvents = async () => {
-    setLoading(true);
+    const fetchEvents = async (isRefresh = false) => {
+      if (isRefresh) setRefreshing(true);
+      else setLoading(true);
     try {
       const [todayRes, upcomingRes] = await Promise.all([
         fetch(`${BACKEND_BASE}/calendar/today`).then(r => r.json()),
@@ -744,7 +925,8 @@ function CalendarScreen() {
       console.log("Calendar fetch error:", err);
       setConnected(false);
     }
-    setLoading(false);
+      if (isRefresh) setRefreshing(false);
+      else setLoading(false);
   };
 
   useEffect(() => {
@@ -755,72 +937,144 @@ function CalendarScreen() {
     <View style={{ flex: 1, backgroundColor: "#0a0e12" }}>
       <View style={StyleSheet.absoluteFill}>
         <SkiaBackground width={width} height={height} isRecording={false} isProcessing={false} />
-      </View>
-      <ScrollView contentContainerStyle={[styles.settingsContainer, { paddingBottom: 140, paddingTop: insets.top + 20 }]}>
-        <Text style={styles.title}>Calendar</Text>
-        <Text style={styles.settingsSubtitle}>{dateStr}</Text>
-
-        <View style={styles.settingsCard}>
-          <Text style={styles.sectionHeader}>Today's Schedule</Text>
-          {loading ? (
-            <View style={styles.connectCalendarBox}>
-              <ActivityIndicator size="large" color="#00d4ff" />
-              <Text style={[styles.emptyText, { marginTop: 12 }]}>Loading calendar...</Text>
-            </View>
-          ) : !connected ? (
-            <View style={styles.connectCalendarBox}>
-              <Text style={styles.connectCalendarText}>Calendar connected! Refresh to see your events.</Text>
-              <Pressable style={styles.connectBtn} onPress={fetchEvents}>
-                <Text style={styles.connectBtnText}>Refresh Calendar</Text>
-              </Pressable>
-            </View>
-          ) : (
-            todayEvents.length === 0 ? (
-              <Text style={styles.emptyText}>No events scheduled for today</Text>
-            ) : (
-              todayEvents.map((event, idx) => (
-                <View key={idx} style={styles.eventItem}>
-                  <View style={styles.eventTime}>
-                    <Text style={styles.eventTimeText}>{event.time}</Text>
-                  </View>
-                  <View style={styles.eventDetails}>
-                    <Text style={styles.eventTitle}>{event.title}</Text>
-                    {event.location && <Text style={styles.eventLocation}>{event.location}</Text>}
-                  </View>
-                </View>
-              ))
-            )
-          )}
         </View>
 
-        <View style={styles.settingsCard}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionHeader}>Upcoming Week</Text>
-            <Pressable onPress={fetchEvents} style={styles.refreshBtn}>
-              <Text style={styles.refreshBtnText}>↻</Text>
+        <ScrollView
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => fetchEvents(true)}
+              tintColor="#00d4ff"
+            />
+          }
+          contentContainerStyle={[
+            styles.settingsContainer,
+            { paddingBottom: 140, paddingTop: insets.top + 20 },
+          ]}
+        >    
+         
+          <Text style={styles.title}>Calendar</Text>
+          <Text style={styles.settingsSubtitle}>{dateStr}</Text>
+
+          {/* toggle ONLY */}
+          <View style={styles.segment}>
+            <Pressable
+              onPress={() => setTab("today")}
+              style={[styles.segBtn, tab === "today" && styles.segBtnActive]}
+            >
+              <Text style={[styles.segText, tab === "today" && styles.segTextActive]}>
+                Today
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => setTab("upcoming")}
+              style={[styles.segBtn, tab === "upcoming" && styles.segBtnActive]}
+            >
+              <Text style={[styles.segText, tab === "upcoming" && styles.segTextActive]}>
+                Week
+              </Text>
             </Pressable>
           </View>
-          {connected && upcomingEvents.length > 0 ? (
-            upcomingEvents.map((event, idx) => (
-              <View key={idx} style={styles.eventItem}>
-                <View style={styles.eventTime}>
-                  <Text style={styles.eventDateText}>{event.date}</Text>
-                  <Text style={styles.eventTimeText}>{event.time}</Text>
-                </View>
-                <View style={styles.eventDetails}>
-                  <Text style={styles.eventTitle}>{event.title}</Text>
-                  {event.location && <Text style={styles.eventLocation}>{event.location}</Text>}
-                </View>
+
+          {/* content OUTSIDE the segment */}
+          {loading ? (
+            <View style={styles.settingsCard}>
+              <View style={styles.connectCalendarBox}>
+                <ActivityIndicator size="large" color="#00d4ff" />
+                <Text style={[styles.emptyText, { marginTop: 12 }]}>
+                  Loading calendar...
+                </Text>
               </View>
-            ))
+            </View>
+          ) : !connected ? (
+            <View style={styles.settingsCard}>
+              <View style={styles.connectCalendarBox}>
+                <Text style={styles.connectCalendarText}>
+                  Calendar not connected. Connect it in Replit connectors, then refresh.
+                </Text>
+                <Pressable style={styles.connectBtn} onPress={() => fetchEvents(false)}>
+                  <Text style={styles.connectBtnText}>Refresh Calendar</Text>
+                </Pressable>
+              </View>
+            </View>
           ) : (
-            <Text style={styles.emptyText}>{connected ? "No upcoming events this week" : "Connect calendar to see events"}</Text>
+            <>
+              {tab === "today" && (
+                <View style={styles.settingsCard}>
+                  <Text style={styles.sectionHeader}>Today's Schedule</Text>
+
+                  {todayEvents.length === 0 ? (
+                    <Text style={styles.emptyText}>No events scheduled for today</Text>
+                  ) : (
+                    todayEvents.map((event, idx) => (
+                      <View
+                        key={idx}
+                        style={[
+                          styles.eventItem,
+                          idx === todayEvents.length - 1 && { borderBottomWidth: 0 },
+                        ]}
+                      >
+                        <View style={styles.eventTime}>
+                          <Text style={styles.eventTimeText}>
+                            {event.allDay ? "All day" : event.time}
+                          </Text>
+                        </View>
+                        <View style={styles.eventDetails}>
+                          <Text style={styles.eventTitle}>{event.title}</Text>
+                          {event.location && (
+                            <Text style={styles.eventLocation}>{event.location}</Text>
+                          )}
+                        </View>
+                      </View>
+                    ))
+                  )}
+                </View>
+              )}
+
+              {tab === "upcoming" && (
+                <View style={styles.settingsCard}>
+                  <View style={styles.sectionHeaderRow}>
+                    <Text style={styles.sectionHeader}>Upcoming Week</Text>
+                    <Pressable onPress={() => fetchEvents(false)} style={styles.refreshBtn}>
+                      <Text style={styles.refreshBtnText}>↻</Text>
+                    </Pressable>
+                  </View>
+
+                  {upcomingEvents.length === 0 ? (
+                    <Text style={styles.emptyText}>No upcoming events this week</Text>
+                  ) : (
+                    upcomingEvents.map((event, idx) => (
+                      <View
+                        key={idx}
+                        style={[
+                          styles.eventItem,
+                          idx === upcomingEvents.length - 1 && { borderBottomWidth: 0 },
+                        ]}
+                      >
+                        <View style={styles.eventTime}>
+                          <Text style={styles.eventDateText}>{event.date}</Text>
+                          <Text style={styles.eventTimeText}>
+                            {event.allDay ? "All day" : event.time}
+                          </Text>
+                        </View>
+                        <View style={styles.eventDetails}>
+                          <Text style={styles.eventTitle}>{event.title}</Text>
+                          {event.location && (
+                            <Text style={styles.eventLocation}>{event.location}</Text>
+                          )}
+                        </View>
+                      </View>
+                    ))
+                  )}
+                </View>
+              )}
+            </>
           )}
-        </View>
-      </ScrollView>
-    </View>
-  );
-}
+           </ScrollView>
+           </View>
+           );
+           }
 
 /* ---------------- SETTINGS ---------------- */
 
@@ -1317,13 +1571,19 @@ const styles = StyleSheet.create({
     }),
   },
 
-  title: { 
-    fontSize: 32, 
-    fontWeight: "700", 
-    marginBottom: 24, 
-    color: "#ffffff",
-    letterSpacing: -0.5,
+  title: {
+    fontSize: 30,
+    fontWeight: "900",
+    marginBottom: 16,
+    color: "#EAFBFF",
+    letterSpacing: 0.3,
+    ...(Platform.OS === "web"
+      ? {
+          textShadow: "0 0 18px rgba(0,212,255,0.35)",
+        }
+      : {}),
   },
+
 
   heroArea: {
     flex: 1,
@@ -1496,114 +1756,388 @@ const styles = StyleSheet.create({
   },
   
   settingsContainer: {
-    padding: 24,
-    paddingTop: 40,
+    padding: 22,
+    paddingTop: 36,
   },
-  
+
   settingsSubtitle: {
-    fontSize: 16,
-    color: "#6a8a99",
-    marginBottom: 32,
+    fontSize: 15,
+    color: "rgba(234,251,255,0.55)",
+    marginBottom: 18,
     lineHeight: 22,
+    letterSpacing: 0.2,
   },
-  
+
   settingsCard: {
-    backgroundColor: "rgba(10, 20, 26, 0.7)",
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 20,
+    marginTop: 14,
+    borderRadius: 22,
+    padding: 16,
+    backgroundColor: "rgba(10,18,22,0.72)",
     borderWidth: 1,
-    borderColor: "rgba(0, 201, 255, 0.1)",
-    ...(Platform.OS === 'web' ? {
-      backdropFilter: 'blur(10px)',
-    } : {}),
+    borderColor: "rgba(0,201,255,0.14)",
+    ...(Platform.OS === "web"
+      ? {
+          backdropFilter: "blur(18px)",
+          boxShadow:
+            "0 14px 48px rgba(0,0,0,0.45), 0 0 0 1px rgba(0,201,255,0.08)",
+        }
+      : {
+          shadowColor: "#000",
+          shadowOpacity: 0.38,
+          shadowRadius: 18,
+          shadowOffset: { width: 0, height: 12 },
+          elevation: 14,
+        }),
   },
-  
+
+  segment: {
+    marginTop: 14,
+    marginBottom: 4,
+    flexDirection: "row",
+    backgroundColor: "rgba(255,255,255,0.04)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+    borderRadius: 18,
+    padding: 4,               // 👈 gives the active state breathing room
+    overflow: "hidden",
+  },
+
+  segBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 14,         // 👈 so the active looks like a pill inside
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  segBtnActive: {
+    backgroundColor: "rgba(0,201,255,0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(0,201,255,0.22)",
+    ...(Platform.OS === "web"
+      ? { boxShadow: "0 0 18px rgba(0,201,255,0.18)" }
+      : {}),
+  },
+
+  segText: {
+    color: "rgba(234,251,255,0.55)",
+    fontWeight: "800",
+    letterSpacing: 0.4,
+    fontSize: 13,
+  },
+
+  segTextActive: {
+    color: "#00d4ff",
+  },
+
+  eventItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(255,255,255,0.06)",
+  },
+
+  eventTime: {
+    minWidth: 92,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    backgroundColor: "rgba(0,201,255,0.10)",
+    borderWidth: 1,
+    borderColor: "rgba(0,201,255,0.18)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  eventTimeText: {
+    color: "#00d4ff",
+    fontWeight: "900",
+    fontSize: 12,
+    letterSpacing: 0.2,
+  },
+
+  eventDateText: {
+    color: "#00d4ff",
+    fontWeight: "900",
+    fontSize: 11,
+    letterSpacing: 0.2,
+    marginBottom: 2,
+  },
+
+  eventDetails: { flex: 1 },
+
+  eventTitle: {
+    color: "#EAFBFF",
+    fontWeight: "900",
+    fontSize: 15,
+    letterSpacing: 0.2,
+  },
+
+  eventLocation: {
+    marginTop: 4,
+    color: "rgba(234,251,255,0.55)",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+
   sectionDescription: {
-    fontSize: 14,
-    color: "#6a8a99",
-    marginBottom: 16,
+    fontSize: 13,
+    color: "rgba(234,251,255,0.55)",
+    marginBottom: 12,
     lineHeight: 20,
   },
 
   taskInputRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 16,
-    gap: 12,
+    marginBottom: 18,
+    gap: 10,
   },
+  notesHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+
+  notesHeaderActions: {
+    flexDirection: "row",
+    gap: 10,
+  },
+
+  notesHeaderBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: "rgba(255,255,255,0.06)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.10)",
+  },
+
+  notesHeaderBtnText: {
+    color: "rgba(255,255,255,0.75)",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+
+  notesAddBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: "rgba(0,212,255,0.18)",
+    borderWidth: 1,
+    borderColor: "rgba(0,212,255,0.30)",
+  },
+
+  notesAddBtnText: {
+    color: "#bff5ff",
+    fontSize: 13,
+    fontWeight: "800",
+  },
+
+  noteCard: {
+    marginRight: 12,
+    borderRadius: 16,
+    backgroundColor: "rgba(255,255,255,0.06)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.10)",
+    padding: 14,
+    minHeight: 180,
+  },
+
+  noteInput: {
+    color: "#ffffff",
+    fontSize: 16,
+    lineHeight: 22,
+    minHeight: 160,
+  },
+
+  dotsRow: {
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 12,
+  },
+
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "rgba(255,255,255,0.25)",
+  },
+
+  dotActive: {
+    backgroundColor: "rgba(0,212,255,0.85)",
+  },
+
+
   taskInput: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.3)",
-    borderRadius: 12,
+    backgroundColor: "rgba(255, 255, 255, 0.06)",
+    borderRadius: 14,
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderWidth: 1,
-    borderColor: "rgba(0, 212, 255, 0.2)",
+    borderColor: "rgba(0, 212, 255, 0.18)",
+    // subtle depth
+    shadowColor: "#000",
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
   },
+
   taskInputText: {
     color: "#ffffff",
-    fontSize: 15,
-    minHeight: 20,
+    fontSize: 16,
+    minHeight: 22,
   },
+
   addTaskBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "rgba(0, 212, 255, 0.3)",
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: "rgba(0, 212, 255, 0.22)",
+    borderWidth: 1,
+    borderColor: "rgba(0, 212, 255, 0.35)",
     alignItems: "center",
     justifyContent: "center",
+    // depth
+    shadowColor: "#00d4ff",
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
   },
+
   addTaskBtnText: {
-    color: "#00d4ff",
-    fontSize: 24,
-    fontWeight: "600",
+    color: "#bff5ff",
+    fontSize: 26,
+    fontWeight: "700",
+    marginTop: -1,
   },
+
+  // each task feels like a tappable "pill" row instead of divider lines
   taskItem: {
     flexDirection: "row",
     alignItems: "center",
     paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(255, 255, 255, 0.1)",
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    marginBottom: 6,
+
+    backgroundColor: "rgba(255, 255, 255, 0.04)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.08)",
+
+    shadowColor: "#000",
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 1,
   },
+
   taskCheckbox: {
-    width: 28,
-    height: 28,
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: "rgba(0, 0, 0, 0.25)",
+    borderWidth: 1,
+    borderColor: "rgba(0, 212, 255, 0.20)",
   },
+
   taskText: {
     flex: 1,
     color: "#ffffff",
-    fontSize: 15,
-    marginLeft: 8,
+    fontSize: 16,
+    marginLeft: 10,
   },
+
   taskTextDone: {
     textDecorationLine: "line-through",
-    color: "#6a8a99",
+    color: "rgba(255,255,255,0.45)",
   },
+
   taskDelete: {
-    padding: 8,
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255, 107, 107, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 107, 107, 0.25)",
   },
+
   emptyText: {
-    color: "rgba(255, 255, 255, 0.5)",
+    color: "rgba(255, 255, 255, 0.55)",
     fontSize: 14,
     textAlign: "center",
-    paddingVertical: 20,
+    paddingVertical: 18,
+    lineHeight: 20,
   },
+
   notesContainer: {
-    backgroundColor: "rgba(0, 0, 0, 0.3)",
-    borderRadius: 12,
+    backgroundColor: "rgba(255, 255, 255, 0.06)",
+    borderRadius: 14,
     padding: 16,
-    minHeight: 120,
+    minHeight: 140,
     borderWidth: 1,
-    borderColor: "rgba(0, 212, 255, 0.2)",
+    borderColor: "rgba(0, 212, 255, 0.18)",
+
+    shadowColor: "#000",
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
   },
+
   notesInput: {
     color: "#ffffff",
-    fontSize: 15,
+    fontSize: 16,
     lineHeight: 22,
   },
+
+  taskMetaRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 8,
+    marginBottom: 10,
+  },
+
+  taskMetaText: {
+    color: "rgba(255,255,255,0.65)",
+    fontSize: 13,
+  },
+
+  clearCompletedText: {
+    color: "#8eefff",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+
+  progressBar: {
+    height: 10,
+    borderRadius: 10,
+    backgroundColor: "rgba(255,255,255,0.10)",
+    overflow: "hidden",
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.06)",
+  },
+
+  progressFill: {
+    height: 10,
+    borderRadius: 10,
+    backgroundColor: "rgba(0,212,255,0.75)",
+  },
+
+  
 
   connectCalendarBox: {
     alignItems: "center",
